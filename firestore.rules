@@ -1,0 +1,148 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    function isAdmin() {
+      return isAuthenticated() && 
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+    
+    function isValidUser(data) {
+      return data.keys().hasAll(['name', 'email', 'streak', 'totalPoints', 'role', 'referralCode', 'lastActiveDate']) &&
+        data.name is string &&
+        data.email is string &&
+        data.streak is number &&
+        data.totalPoints is number &&
+        data.role in ['user', 'admin'] &&
+        data.referralCode is string;
+    }
+    
+    // Users collection
+    match /users/{userId} {
+      // Anyone authenticated can read user profiles (for leaderboard)
+      allow read: if isAuthenticated();
+      
+      // Users can create their own profile on first login
+      allow create: if isOwner(userId) && 
+        isValidUser(request.resource.data) &&
+        request.resource.data.role == 'user' &&
+        request.resource.data.totalPoints == 0 &&
+        request.resource.data.streak == 0;
+      
+      // Users can update their own profile, but cannot change role or referralCode
+      allow update: if isOwner(userId) && 
+        request.resource.data.role == resource.data.role &&
+        request.resource.data.referralCode == resource.data.referralCode &&
+        request.resource.data.email == resource.data.email;
+      
+      // Only admins can delete users
+      allow delete: if isAdmin();
+    }
+    
+    // Community posts collection
+    match /posts/{postId} {
+      // Anyone authenticated can read posts
+      allow read: if isAuthenticated();
+      
+      // Authenticated users can create posts with their own authorId
+      allow create: if isAuthenticated() && 
+        request.resource.data.authorId == request.auth.uid &&
+        request.resource.data.keys().hasAll(['author', 'authorId', 'content', 'timestamp']) &&
+        request.resource.data.content is string &&
+        request.resource.data.content.size() > 0 &&
+        request.resource.data.content.size() <= 500;
+      
+      // Users can update their own posts (for editing content)
+      // OR anyone can update to add/delete comments
+      allow update: if isAuthenticated() && (
+        // Owner editing their post content
+        (isOwner(resource.data.authorId) && 
+         request.resource.data.authorId == resource.data.authorId &&
+         request.resource.data.author == resource.data.author) ||
+        // Anyone adding/deleting comments (only comments array changes)
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['comments']) &&
+         request.resource.data.authorId == resource.data.authorId &&
+         request.resource.data.author == resource.data.author &&
+         request.resource.data.content == resource.data.content)
+      );
+      
+      // Users can delete their own posts, admins can delete any post
+      allow delete: if isOwner(resource.data.authorId) || isAdmin();
+    }
+    
+    // Comments subcollection under posts (if you decide to use subcollections later)
+    match /posts/{postId}/comments/{commentId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && 
+        request.resource.data.authorId == request.auth.uid &&
+        request.resource.data.content is string &&
+        request.resource.data.content.size() > 0 &&
+        request.resource.data.content.size() <= 300;
+      allow update: if isOwner(resource.data.authorId) || isAdmin();
+      allow delete: if isOwner(resource.data.authorId) || isAdmin();
+    }
+    
+    // Quran goals collection
+    match /quranGoals/{goalId} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated();
+    }
+    
+    // Quran progress tracking
+    match /quranProgress/{userId} {
+      allow read: if isAuthenticated();
+      allow write: if isOwner(userId);
+    }
+    
+    // Azkar progress tracking
+    match /azkarProgress/{userId} {
+      allow read: if isAuthenticated();
+      allow write: if isOwner(userId);
+    }
+    
+    // Prayer times tracking
+    match /prayerProgress/{userId} {
+      allow read: if isAuthenticated();
+      allow write: if isOwner(userId);
+    }
+    
+    // Streaks collection
+    match /streaks/{userId} {
+      allow read: if isAuthenticated();
+      allow write: if isOwner(userId);
+    }
+    
+    // Referrals tracking
+    match /referrals/{referralId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && 
+        request.resource.data.referredUserId == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+    
+    // Leaderboard cache (optional, for performance)
+    match /leaderboard/{entry} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+    
+    // Admin-only collections
+    match /analytics/{document=**} {
+      allow read, write: if isAdmin();
+    }
+    
+    // Deny all other access
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

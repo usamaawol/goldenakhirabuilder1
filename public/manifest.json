@@ -1,0 +1,53 @@
+{
+  "name": "Ramadan Faith – Build Your Akhirah",
+  "short_name": "Ramadan Faith",
+  "description": "Track Quran reading, Azkar, streaks, and earn rewards on your path to Akhirah.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0a1128",
+  "theme_color": "#c5922e",
+  "orientation": "portrait-primary",
+  "categories": ["lifestyle", "education", "productivity"],
+  "lang": "en",
+  "dir": "ltr",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "64x64 32x32 24x24 16x16",
+      "type": "image/x-icon"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "screenshots": [],
+  "prefer_related_applications": false,
+  "related_applications": [],
+  "shortcuts": [
+    {
+      "name": "Azkar",
+      "short_name": "Azkar",
+      "description": "Open Azkar page",
+      "url": "/?page=azkar",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Quran",
+      "short_name": "Quran",
+      "description": "Open Quran reader",
+      "url": "/?page=quran",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}
+

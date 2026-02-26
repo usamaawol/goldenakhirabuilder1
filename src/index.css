@@ -1,0 +1,118 @@
+@import url('https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cairo:wght@300;400;500;600;700;800&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 225 45% 7%;
+    --foreground: 45 20% 92%;
+
+    --card: 225 35% 12%;
+    --card-foreground: 45 20% 92%;
+
+    --popover: 225 35% 14%;
+    --popover-foreground: 45 20% 92%;
+
+    --primary: 42 65% 52%;
+    --primary-foreground: 225 45% 7%;
+
+    --secondary: 225 25% 18%;
+    --secondary-foreground: 45 20% 85%;
+
+    --muted: 225 20% 16%;
+    --muted-foreground: 225 15% 50%;
+
+    --accent: 42 50% 40%;
+    --accent-foreground: 45 20% 95%;
+
+    --destructive: 0 62% 50%;
+    --destructive-foreground: 0 0% 98%;
+
+    --border: 225 20% 20%;
+    --input: 225 25% 18%;
+    --ring: 42 65% 52%;
+
+    --radius: 0.75rem;
+
+    --gold-glow: 42 80% 55%;
+    --gold-dim: 42 40% 30%;
+    --navy-light: 225 30% 15%;
+    --navy-medium: 225 35% 10%;
+
+    --sidebar-background: 225 45% 7%;
+    --sidebar-foreground: 45 20% 92%;
+    --sidebar-primary: 42 65% 52%;
+    --sidebar-primary-foreground: 225 45% 7%;
+    --sidebar-accent: 225 25% 18%;
+    --sidebar-accent-foreground: 45 20% 92%;
+    --sidebar-border: 225 20% 20%;
+    --sidebar-ring: 42 65% 52%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground font-cairo antialiased;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Scrollbar styling */
+  ::-webkit-scrollbar {
+    width: 4px;
+  }
+  ::-webkit-scrollbar-track {
+    background: hsl(var(--background));
+  }
+  ::-webkit-scrollbar-thumb {
+    background: hsl(var(--gold-dim));
+    border-radius: 4px;
+  }
+}
+
+@layer components {
+  .gold-glow {
+    box-shadow: 0 0 20px hsl(var(--primary) / 0.15), 0 0 40px hsl(var(--primary) / 0.05);
+  }
+
+  .gold-glow-strong {
+    box-shadow: 0 0 25px hsl(var(--primary) / 0.25), 0 0 50px hsl(var(--primary) / 0.1);
+  }
+
+  .gold-border-glow {
+    border: 1px solid hsl(var(--primary) / 0.3);
+    box-shadow: 0 0 15px hsl(var(--primary) / 0.1);
+  }
+
+  .card-elevated {
+    @apply bg-card rounded-2xl p-4 gold-border-glow;
+  }
+
+  .gold-gradient-text {
+    background: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--gold-glow)));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .gold-gradient-bg {
+    background: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--gold-glow)));
+  }
+
+  .nav-active {
+    @apply text-primary;
+    filter: drop-shadow(0 0 6px hsl(var(--primary) / 0.5));
+  }
+}
+
+@layer utilities {
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
