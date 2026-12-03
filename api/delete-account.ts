@@ -1,10 +1,61 @@
-import {
-  deleteAccountForUid,
-  PRODUCTION_ORIGIN,
-  resolveAuthenticatedUid,
-  type AuthLike,
-  type FirestoreLike,
-} from "../functions/src/accountDeletion";
+export interface DocRefLike {
+  path: string;
+  collection(name: string): CollectionRefLike;
+}
+
+export interface DocSnapLike {
+  id?: string;
+  exists?: boolean;
+  ref: DocRefLike;
+  data(): Record<string, unknown> | undefined;
+}
+
+export interface QuerySnapshotLike {
+  empty: boolean;
+  size: number;
+  docs: DocSnapLike[];
+}
+
+export interface QueryLike {
+  where(field: string, opStr: string, value: unknown): QueryLike;
+  orderBy?(field: string, directionStr?: "asc" | "desc"): QueryLike;
+  startAfter?(snapshot: DocSnapLike): QueryLike;
+  limit(limit: number): QueryLike;
+  get(): Promise<QuerySnapshotLike>;
+}
+
+export interface CollectionRefLike extends QueryLike {
+  doc(id: string): DocRefLike;
+}
+
+export interface WriteBatchLike {
+  delete(ref: DocRefLike): void;
+  commit(): Promise<unknown>;
+}
+
+export interface TransactionLike {
+  get(ref: DocRefLike): Promise<DocSnapLike>;
+  update(ref: DocRefLike, data: Record<string, unknown>): void;
+}
+
+export interface FirestoreLike {
+  collection(name: string): CollectionRefLike;
+  collectionGroup(name: string): QueryLike;
+  batch(): WriteBatchLike;
+  runTransaction?<T>(updateFunction: (transaction: TransactionLike) => Promise<T>): Promise<T>;
+}
+
+export interface AuthLike {
+  verifyIdToken(idToken: string, checkRevoked?: boolean): Promise<{ uid: string }>;
+  deleteUser(uid: string): Promise<void>;
+}
+
+export interface DeletionSummary {
+  uid: string;
+  deletedDocs: number;
+  scrubbedPosts: number;
+  authDeleted: boolean;
+}
 
 export interface VercelRequestLike {
   method?: string;
@@ -30,6 +81,33 @@ export interface DeletionRuntimeDeps {
   env?: Record<string, string | undefined>;
   logError?: (message: string, meta?: unknown) => void;
 }
+
+export const PRODUCTION_ORIGIN = "https://goldenakhirabuilder1.vercel.app";
+
+const BATCH_LIMIT = 400;
+
+const USER_ID_DOC_COLLECTIONS = [
+  "users",
+  "quranProgress",
+  "fivePillarsProgress",
+  "islamicLearningProgress",
+  "islamicLearningGoals",
+  "azkarProgress",
+  "prayerProgress",
+  "streaks",
+  "leaderboard",
+] as const;
+
+const USER_ID_FIELD_COLLECTIONS = [
+  "quranGoals",
+  "quranMemorization",
+  "quranBookmarks",
+  "quranNotes",
+  "journalEntries",
+  "islamicQuizAttempts",
+  "dailyChallengeCompletions",
+  "analyticsEvents",
+] as const;
 
 export function getAllowedVercelCorsOrigins(
   env: Record<string, string | undefined> = process.env,
@@ -77,6 +155,189 @@ export function parseServiceAccountJson(rawJson: string | undefined): ServiceAcc
   return {
     ...config,
     private_key: config.private_key.replace(/\\n/g, "\n"),
+  };
+}
+
+async function resolveAuthenticatedUid(
+  auth: Pick<AuthLike, "verifyIdToken">,
+  authorizationHeader?: string,
+): Promise<string> {
+  if (!authorizationHeader || !authorizationHeader.startsWith("Bearer ")) {
+    throw new Error("UNAUTHENTICATED: Missing Bearer token");
+  }
+  const token = authorizationHeader.slice("Bearer ".length).trim();
+  if (!token) {
+    throw new Error("UNAUTHENTICATED: Empty Bearer token");
+  }
+  const decoded = await auth.verifyIdToken(token, true);
+  if (!decoded?.uid) {
+    throw new Error("UNAUTHENTICATED: Invalid token UID");
+  }
+  return decoded.uid;
+}
+
+async function deleteQueryInBatches(
+  db: FirestoreLike,
+  query: QueryLike,
+  onBeforeDeleteDoc?: (doc: DocSnapLike) => Promise<number>,
+  seenPaths?: Set<string>,
+): Promise<number> {
+  let deleted = 0;
+  while (true) {
+    const snap = await query.limit(BATCH_LIMIT).get();
+    if (snap.empty || snap.docs.length === 0) break;
+
+    const docsToDelete = seenPaths
+      ? snap.docs.filter((d) => !seenPaths.has(d.ref.path))
+      : snap.docs;
+
+    if (onBeforeDeleteDoc) {
+      for (const d of docsToDelete) {
+        deleted += await onBeforeDeleteDoc(d);
+      }
+    }
+
+    if (docsToDelete.length > 0) {
+      const batch = db.batch();
+      for (const d of docsToDelete) {
+        seenPaths?.add(d.ref.path);
+        batch.delete(d.ref);
+      }
+      await batch.commit();
+      deleted += docsToDelete.length;
+    }
+
+    if (snap.docs.length < BATCH_LIMIT) break;
+  }
+  return deleted;
+}
+
+async function scrubUserCommentsFromOtherPosts(
+  db: FirestoreLike,
+  uid: string,
+): Promise<number> {
+  let scrubbedPosts = 0;
+  let cursor: DocSnapLike | undefined;
+  const postsCol = db.collection("posts");
+
+  while (true) {
+    let q: QueryLike = postsCol.orderBy ? postsCol.orderBy("__name__") : postsCol;
+    if (cursor && q.startAfter) {
+      q = q.startAfter(cursor);
+    }
+    const snap = await q.limit(BATCH_LIMIT).get();
+    if (snap.empty || snap.docs.length === 0) break;
+
+    for (const postDoc of snap.docs) {
+      const data = postDoc.data();
+      if (!data || data.authorId === uid || !Array.isArray(data.comments)) continue;
+      const hasUserComment = data.comments.some(
+        (c) => typeof c === "object" && c !== null && (c as { authorId?: unknown }).authorId === uid,
+      );
+      if (!hasUserComment) continue;
+
+      if (db.runTransaction) {
+        const updated = await db.runTransaction(async (tx) => {
+          const fresh = await tx.get(postDoc.ref);
+          const freshData = fresh.data();
+          if (!freshData || !Array.isArray(freshData.comments)) return false;
+          const remaining = freshData.comments.filter(
+            (c) => !(typeof c === "object" && c !== null && (c as { authorId?: unknown }).authorId === uid),
+          );
+          if (remaining.length === freshData.comments.length) return false;
+          tx.update(postDoc.ref, { comments: remaining });
+          return true;
+        });
+        if (updated) scrubbedPosts += 1;
+      }
+    }
+
+    cursor = snap.docs[snap.docs.length - 1];
+    if (snap.docs.length < BATCH_LIMIT || !postsCol.orderBy) break;
+  }
+
+  return scrubbedPosts;
+}
+
+async function deleteAccountForUid(
+  deps: { db: FirestoreLike; auth: Pick<AuthLike, "deleteUser"> },
+  uid: string,
+): Promise<DeletionSummary> {
+  if (!uid || typeof uid !== "string") {
+    throw new Error("INVALID_UID");
+  }
+
+  const { db, auth } = deps;
+  let deletedDocs = 0;
+
+  deletedDocs += await deleteQueryInBatches(
+    db,
+    db.collection("posts").where("authorId", "==", uid),
+    async (postDoc) => {
+      let subDeleted = 0;
+      subDeleted += await deleteQueryInBatches(db, postDoc.ref.collection("comments"));
+      subDeleted += await deleteQueryInBatches(db, postDoc.ref.collection("likes"));
+      return subDeleted;
+    },
+  );
+
+  const scrubbedPosts = await scrubUserCommentsFromOtherPosts(db, uid);
+
+  deletedDocs += await deleteQueryInBatches(
+    db,
+    db.collectionGroup("comments").where("authorId", "==", uid),
+  );
+  deletedDocs += await deleteQueryInBatches(
+    db,
+    db.collectionGroup("likes").where("userId", "==", uid),
+  );
+
+  deletedDocs += await deleteQueryInBatches(
+    db,
+    db.collection("postReports").where("reporterId", "==", uid),
+  );
+
+  const seenReferralPaths = new Set<string>();
+  deletedDocs += await deleteQueryInBatches(
+    db,
+    db.collection("referrals").where("referredUserId", "==", uid),
+    undefined,
+    seenReferralPaths,
+  );
+  deletedDocs += await deleteQueryInBatches(
+    db,
+    db.collection("referrals").where("referrerUserId", "==", uid),
+    undefined,
+    seenReferralPaths,
+  );
+
+  deletedDocs += await deleteQueryInBatches(
+    db,
+    db.collection("feedback").where("userId", "==", uid),
+    async (feedbackDoc) => deleteQueryInBatches(db, feedbackDoc.ref.collection("internalNotes")),
+  );
+
+  for (const collectionName of USER_ID_FIELD_COLLECTIONS) {
+    deletedDocs += await deleteQueryInBatches(
+      db,
+      db.collection(collectionName).where("userId", "==", uid),
+    );
+  }
+
+  const directBatch = db.batch();
+  for (const collectionName of USER_ID_DOC_COLLECTIONS) {
+    directBatch.delete(db.collection(collectionName).doc(uid));
+    deletedDocs += 1;
+  }
+  await directBatch.commit();
+
+  await auth.deleteUser(uid);
+
+  return {
+    uid,
+    deletedDocs,
+    scrubbedPosts,
+    authDeleted: true,
   };
 }
 
@@ -174,7 +435,6 @@ export async function handleVercelDeleteAccount(
     return;
   }
 
-  // Never trust a client-supplied UID; reject requests attempting to target another UID.
   if (typeof req.body === "object" && req.body !== null) {
     const body = req.body as { uid?: unknown; userId?: unknown };
     const suppliedUid =

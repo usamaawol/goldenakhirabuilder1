@@ -3,14 +3,12 @@ import {
   getAllowedVercelCorsOrigins,
   handleVercelDeleteAccount,
   parseServiceAccountJson,
-  type VercelResponseLike,
-} from "../../api/delete-account";
-import {
   PRODUCTION_ORIGIN,
   type DocSnapLike,
   type FirestoreLike,
   type QueryLike,
-} from "../../functions/src/accountDeletion";
+  type VercelResponseLike,
+} from "../../api/delete-account";
 
 function createResponseRecorder() {
   let statusCode = 200;
