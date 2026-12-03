@@ -1,5 +1,9 @@
-import { doc, getDoc, setDoc, updateDoc, increment, serverTimestamp } from "firebase/firestore";
+import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
+import { getLocalDateKey } from "./dailyChallengeCalculations";
 import { db } from "./firebase";
+import { requestSasAward } from "./sasAwardService";
+import { AZKAR_CATEGORY_POINTS } from "./sasScoring";
+import type { SasAwardResult } from "./sasTypes";
 
 export interface AzkarCompletion {
   userId: string;
@@ -8,95 +12,150 @@ export interface AzkarCompletion {
   reward: number;
 }
 
+/** All SAS day keys use the device-local calendar date; absolute times stay UTC. */
 function getTodayKey() {
-  return new Date().toISOString().split("T")[0];
+  return getLocalDateKey(new Date());
 }
 
-export async function markAzkarCompleted(userId: string, categoryId: string, reward: number): Promise<void> {
+const LOCAL_AZKAR_PREFIX = "golden-akhira-azkar-progress:";
+const PENDING_AZKAR_PREFIX = "golden-akhira-pending-azkar:";
+
+interface PendingAzkarItem {
+  categoryId: string;
+  today: string;
+}
+
+function readLocalAzkar(userId: string): Record<string, unknown> | null {
+  if (typeof window === "undefined" || !window.localStorage) return null;
+  try {
+    const raw = window.localStorage.getItem(`${LOCAL_AZKAR_PREFIX}${userId}`);
+    return raw ? (JSON.parse(raw) as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalAzkar(userId: string, data: Record<string, unknown>): void {
+  if (typeof window === "undefined" || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(`${LOCAL_AZKAR_PREFIX}${userId}`, JSON.stringify(data));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function readPendingAzkar(userId: string): PendingAzkarItem[] {
+  if (typeof window === "undefined" || !window.localStorage) return [];
+  try {
+    const raw = window.localStorage.getItem(`${PENDING_AZKAR_PREFIX}${userId}`);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? (parsed as PendingAzkarItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writePendingAzkar(userId: string, items: PendingAzkarItem[]): void {
+  if (typeof window === "undefined" || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(`${PENDING_AZKAR_PREFIX}${userId}`, JSON.stringify(items));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function applyAzkarToMap(
+  base: Record<string, unknown>,
+  categoryId: string,
+  today: string,
+): Record<string, unknown> {
+  if (categoryId === "salah") {
+    const salahKey = `${categoryId}_${today}`;
+    const currentCount = Number(base[salahKey]) || 0;
+    return { ...base, [salahKey]: Math.min(5, currentCount + 1) };
+  }
+  return { ...base, [categoryId]: today };
+}
+
+export async function getAzkarProgress(userId: string): Promise<Record<string, unknown> | null> {
+  const local = readLocalAzkar(userId);
+  try {
+    const snap = await getDoc(doc(db, "azkarProgress", userId));
+    const remote = snap.exists() ? (snap.data() as Record<string, unknown>) : null;
+    if (!remote) return local;
+    const merged = { ...remote, ...(local ?? {}) };
+    writeLocalAzkar(userId, merged);
+    return merged;
+  } catch (err) {
+    console.warn("getAzkarProgress: Firestore read failed, using local cache.", err);
+    return local;
+  }
+}
+
+/**
+ * Persists Azkar completion locally first (so offline SAS stays up-to-date),
+ * then writes to Firestore or queues for sync when back online.
+ */
+export async function markAzkarCompleted(userId: string, categoryId: string): Promise<SasAwardResult> {
   const today = getTodayKey();
   const completionRef = doc(db, "azkarProgress", userId);
-  
+  const localBase = readLocalAzkar(userId) ?? {};
+  const nextLocal = applyAzkarToMap(localBase, categoryId, today);
+  writeLocalAzkar(userId, nextLocal);
+
   try {
     const snap = await getDoc(completionRef);
-    const data = snap.exists() ? snap.data() : {};
-    
-    // For salah azkar, track count instead of just date
-    if (categoryId === "salah") {
-      const salahKey = `${categoryId}_${today}`;
-      const currentCount = data[salahKey] || 0;
-      
-      await setDoc(completionRef, {
-        ...data,
-        [salahKey]: currentCount + 1,
-        lastUpdated: serverTimestamp(),
-      }, { merge: true });
-    } else {
-      // For other azkar, just mark as completed for today
-      await setDoc(completionRef, {
-        ...data,
-        [categoryId]: today,
-        lastUpdated: serverTimestamp(),
-      }, { merge: true });
-    }
-    
-    // Update user points and streak
-    const userRef = doc(db, "users", userId);
-    const userSnap = await getDoc(userRef);
-    
-    if (userSnap.exists()) {
-      const userData = userSnap.data();
-      const lastActiveDate = userData.lastActiveDate || "";
-      const currentStreak = userData.streak || 0;
-      
-      // Calculate new streak
-      let newStreak = currentStreak;
-      if (lastActiveDate !== today) {
-        // Check if it's consecutive day
-        const yesterday = new Date();
-        yesterday.setDate(yesterday.getDate() - 1);
-        const yesterdayKey = yesterday.toISOString().split("T")[0];
-        
-        if (lastActiveDate === yesterdayKey) {
-          // Consecutive day - increment streak
-          newStreak = currentStreak + 1;
-        } else if (lastActiveDate === today) {
-          // Same day - keep streak
-          newStreak = currentStreak;
-        } else {
-          // Streak broken - reset to 1
-          newStreak = 1;
-        }
-      }
-      
-      await updateDoc(userRef, {
-        totalPoints: increment(reward),
-        streak: newStreak,
-        lastActiveDate: today,
-      });
-    }
+    const remote = snap.exists() ? (snap.data() as Record<string, unknown>) : {};
+    const nextRemote = applyAzkarToMap(remote, categoryId, today);
+    await setDoc(completionRef, {
+      ...nextRemote,
+      lastUpdated: serverTimestamp(),
+    }, { merge: true });
+    writeLocalAzkar(userId, { ...nextLocal, ...nextRemote });
   } catch (error) {
-    console.error("Error marking azkar completed:", error);
-    throw error;
+    console.warn("markAzkarCompleted: Firestore write failed offline, queued for sync.", error);
+    const pending = readPendingAzkar(userId);
+    pending.push({ categoryId, today });
+    writePendingAzkar(userId, pending);
+  }
+
+  return await requestSasAward({
+    userId,
+    activityId: `azkar:${userId}:${categoryId}:${today}`,
+    activityType: "azkar",
+    dateKey: today,
+    points: AZKAR_CATEGORY_POINTS[categoryId] ?? 0,
+  });
+}
+
+export async function syncPendingAzkar(userId: string): Promise<void> {
+  const pending = readPendingAzkar(userId);
+  if (pending.length === 0) return;
+  try {
+    const completionRef = doc(db, "azkarProgress", userId);
+    const snap = await getDoc(completionRef);
+    let merged = snap.exists() ? (snap.data() as Record<string, unknown>) : {};
+    for (const item of pending) {
+      merged = applyAzkarToMap(merged, item.categoryId, item.today);
+    }
+    await setDoc(completionRef, { ...merged, lastUpdated: serverTimestamp() }, { merge: true });
+    writeLocalAzkar(userId, merged);
+    writePendingAzkar(userId, []);
+  } catch (err) {
+    console.warn("syncPendingAzkar: will retry when online.", err);
   }
 }
 
 export async function isAzkarCompletedToday(userId: string, categoryId: string): Promise<boolean> {
   const today = getTodayKey();
-  const completionRef = doc(db, "azkarProgress", userId);
-  
   try {
-    const snap = await getDoc(completionRef);
-    if (!snap.exists()) return false;
-    
-    const data = snap.data();
-    
-    // For salah, check if completed 5 times today
+    const data = await getAzkarProgress(userId);
+    if (!data) return false;
     if (categoryId === "salah") {
       const salahKey = `${categoryId}_${today}`;
-      const count = data[salahKey] || 0;
+      const count = Number(data[salahKey]) || 0;
       return count >= 5;
     }
-    
     return data[categoryId] === today;
   } catch (error) {
     console.error("Error checking azkar completion:", error);

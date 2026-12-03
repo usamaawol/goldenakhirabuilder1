@@ -1,10 +1,14 @@
 import { motion } from "framer-motion";
-import { Target, Undo2, Plus, Minus } from "lucide-react";
+import { CalendarCheck, Target, Undo2, Plus, Minus } from "lucide-react";
 import { useState, useCallback, useEffect } from "react";
-import { useLang } from "@/contexts/LanguageContext";
-import { useAuth } from "@/contexts/AuthContext";
+import { useLang } from "@/contexts/langContext";
+import { useAuth } from "@/contexts/authContext";
 import { saveQuranGoal, getQuranGoal, updateQuranProgress, markGoalCompleted, type Period, type Unit } from "@/lib/quranGoalService";
+import { requestSasAward } from "@/lib/sasAwardService";
+import { QURAN_GOAL_POINTS } from "@/lib/sasScoring";
+import { getLocalDateKey } from "@/lib/dailyChallengeCalculations";
 import { toast } from "sonner";
+import DailyChallengesSection from "@/components/DailyChallengesSection";
 
 const PRESETS: Record<Unit, number[]> = {
   pages: [5, 10, 20, 30],
@@ -40,14 +44,6 @@ export default function QuranChallengePage() {
   const [monthlyCompletions, setMonthlyCompletions] = useState(1); // For monthly: how many times to complete Quran
   const [goalCompleted, setGoalCompleted] = useState(false); // Track if goal was already completed
   const [showCompletionCard, setShowCompletionCard] = useState(false);
-
-  // Reward amounts based on period
-  const getReward = (period: Period): number => {
-    if (period === "daily") return 25;
-    if (period === "weekly") return 35;
-    if (period === "monthly") return 50;
-    return 0;
-  };
 
   // Load goal from Firebase when period changes
   useEffect(() => {
@@ -97,37 +93,29 @@ export default function QuranChallengePage() {
     try {
       await updateQuranProgress(user.uid, period, amount);
       
-      // Award SAS points when goal is completed for the first time
+      // Record goal completion once. No protected profile field is written.
       if (!wasCompleted && isNowCompleted) {
-        console.log("Goal completed! Awarding SAS...", { wasCompleted, isNowCompleted, period });
-        const reward = period === "daily" ? 25 : period === "weekly" ? 35 : 50;
-        const { doc, updateDoc, increment } = await import("firebase/firestore");
-        const { db } = await import("@/lib/firebase");
-        
-        const userRef = doc(db, "users", user.uid);
-        await updateDoc(userRef, {
-          totalPoints: increment(reward),
-        });
-        
-        // Mark goal as completed in Firebase
+        const reward = QURAN_GOAL_POINTS[period];
         await markGoalCompleted(user.uid, period);
-        
-        console.log(`Successfully awarded ${reward} SAS points`);
-        
+        const result = await requestSasAward({
+          userId: user.uid,
+          activityId: `quran-goal:${user.uid}:${period}`,
+          activityType: "quran-goal",
+          dateKey: getLocalDateKey(new Date()),
+          points: reward,
+        });
+
         setGoalCompleted(true);
         setShowCompletionCard(true);
-        toast.success(`🎉 Goal completed! +${reward} SAS`);
-        
-        // Hide completion card after 5 seconds
+        toast.success(`${t.completed}: ${t[result.messageKey as keyof typeof t] ?? t.sasActivitySaved}`);
+
         setTimeout(() => setShowCompletionCard(false), 5000);
-      } else {
-        console.log("Not awarding SAS:", { wasCompleted, isNowCompleted, newProgress, targetVal });
       }
     } catch (error) {
       toast.error("Failed to save progress");
-      console.error("Error in addProgress:", error);
+      console.error("Failed to save Quran progress");
     }
-  }, [targetVal, progressVal, user, period, goalCompleted]);
+  }, [targetVal, progressVal, user, period, goalCompleted, t]);
 
   const undo = useCallback(() => {
     if (history.length === 0) return;
@@ -174,21 +162,36 @@ export default function QuranChallengePage() {
   const periodLabels: Record<Period, string> = { daily: t.daily, weekly: t.weekly, monthly: t.monthly };
   const unitLabels: Record<Unit, string> = { pages: t.pages, surah: t.surah, juz: t.juz };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen pb-24 px-4 pt-6 max-w-lg mx-auto flex items-center justify-center">
-        <p className="text-muted-foreground animate-pulse">{t.loading}</p>
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen pb-24 px-4 pt-6 max-w-lg mx-auto">
+    <div className="min-h-screen pb-28 md:pb-10 px-4 pt-6 max-w-2xl mx-auto">
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-        <h1 className="text-xl font-bold text-foreground flex items-center gap-2 mb-4">
-          <Target size={22} className="text-primary" /> {t.quranChallenge}
-        </h1>
+        <div className="flex items-start justify-between gap-3 mb-5">
+          <div>
+            <p className="text-xs text-muted-foreground mb-1">{t.islamicEducation}</p>
+            <h1 className="text-xl font-bold text-foreground flex items-center gap-2">
+              <CalendarCheck size={22} className="text-primary" /> {t.dailyChallenges}
+            </h1>
+            <p className="text-xs text-muted-foreground mt-1">{t.dailyChallengesDesc}</p>
+          </div>
+          <div className="w-11 h-11 rounded-2xl gold-gradient-bg text-primary-foreground flex items-center justify-center shrink-0">
+            <Target size={20} />
+          </div>
+        </div>
 
+        {/* The existing Quran goal tracker is preserved below this unified list. */}
+        <DailyChallengesSection />
+
+        <div className="border-t border-border pt-5 mt-6">
+          <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
+            <Target size={18} className="text-primary" /> {t.quranReadingGoal}
+          </h2>
+          <p className="text-xs text-muted-foreground mt-1 mb-3">{t.quranReadingGoalDesc}</p>
+          {!user && <p className="text-xs text-muted-foreground mb-3">{t.signInToSaveChallenges}</p>}
+
+          {loading ? (
+            <p className="text-sm text-muted-foreground animate-pulse">{t.loading}</p>
+          ) : (
+            <>
         {/* Completion Card */}
         {showCompletionCard && (
           <motion.div
@@ -199,8 +202,10 @@ export default function QuranChallengePage() {
           >
             <div className="text-center">
               <div className="text-3xl mb-2">🎉</div>
-              <h3 className="font-bold text-lg mb-1">Goal Completed!</h3>
-              <p className="text-sm opacity-90">You earned +{getReward(period)} SAS points</p>
+              <h3 className="font-bold text-lg mb-1">{t.completed}</h3>
+              <p className="text-sm opacity-90">
+                {t.sasAwardUnavailable}
+              </p>
             </div>
           </motion.div>
         )}
@@ -258,13 +263,13 @@ export default function QuranChallengePage() {
 
           {/* Action buttons */}
           <div className="flex gap-3 mb-3">
-            <button onClick={() => addProgress(1)}
-              className="flex-none w-14 h-14 rounded-xl bg-card border border-border text-foreground font-bold text-sm flex items-center justify-center active:scale-95 transition-transform"
+            <button onClick={() => addProgress(1)} disabled={!user}
+              className="flex-none w-14 h-14 rounded-xl bg-card border border-border text-foreground font-bold text-sm flex items-center justify-center active:scale-95 transition-transform disabled:opacity-50"
             >
               1+
             </button>
-            <button onClick={() => addProgress(incrementAmount)}
-              className="flex-1 h-14 rounded-xl gold-gradient-bg text-primary-foreground font-semibold text-sm flex items-center justify-center gap-1 active:scale-95 transition-transform"
+            <button onClick={() => addProgress(incrementAmount)} disabled={!user}
+              className="flex-1 h-14 rounded-xl gold-gradient-bg text-primary-foreground font-semibold text-sm flex items-center justify-center gap-1 active:scale-95 transition-transform disabled:opacity-50"
             >
               ✓ {unitLabels[unit]} {incrementAmount}+
             </button>
@@ -366,11 +371,14 @@ export default function QuranChallengePage() {
             </div>
           )}
 
-          <button onClick={handleSave}
-            className="mt-4 w-full py-3 rounded-xl gold-gradient-bg text-primary-foreground font-semibold text-sm active:scale-[0.98] transition-transform"
+          <button onClick={handleSave} disabled={!user}
+            className="mt-4 w-full py-3 rounded-xl gold-gradient-bg text-primary-foreground font-semibold text-sm active:scale-[0.98] transition-transform disabled:opacity-50"
           >
             {saved ? "✓ Goal Saved" : period === "monthly" ? "Save Monthly Goal" : period === "weekly" ? "Save Weekly Goal" : t.setGoal}
           </button>
+        </div>
+            </>
+          )}
         </div>
       </motion.div>
     </div>

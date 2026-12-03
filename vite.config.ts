@@ -1,6 +1,29 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
+import fs from "fs";
 import path from "path";
+
+function precacheSwAssetsPlugin(): Plugin {
+  return {
+    name: "precache-sw-assets",
+    closeBundle() {
+      const distDir = path.resolve(__dirname, "dist");
+      const assetsDir = path.join(distDir, "assets");
+      const swPath = path.join(distDir, "sw.js");
+      if (!fs.existsSync(assetsDir) || !fs.existsSync(swPath)) return;
+      const assetFiles = fs
+        .readdirSync(assetsDir)
+        .filter((file) => file.endsWith(".js") || file.endsWith(".css"))
+        .map((file) => `/assets/${file}`);
+      const swSource = fs.readFileSync(swPath, "utf-8");
+      const injected = swSource.replace(
+        "/* __BUILD_ASSETS__ */ []",
+        JSON.stringify(assetFiles),
+      );
+      fs.writeFileSync(swPath, injected, "utf-8");
+    },
+  };
+}
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
@@ -11,7 +34,7 @@ export default defineConfig(({ mode }) => ({
       overlay: false,
     },
   },
-  plugins: [react()].filter(Boolean),
+  plugins: [react(), precacheSwAssetsPlugin()].filter(Boolean),
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

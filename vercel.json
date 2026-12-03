@@ -1,0 +1,32 @@
+{
+  "rewrites": [
+    {
+      "source": "/((?!api/|assets/|audio/|\\.well-known/|sw\\.js$|manifest\\.json$|quran-text\\.json$|favicon\\.ico$|favicon\\.svg$|icon-.*\\.png$|apple-touch-icon\\.png$|logo\\.jpg$|robots\\.txt$|placeholder\\.svg$).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/.well-known/assetlinks.json",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    }
+  ]
+}

@@ -25,7 +25,55 @@ service cloud.firestore {
         data.role in ['user', 'admin'] &&
         data.referralCode is string;
     }
+
+    // Phase 5.2: validate private journal documents without exposing content
+    // to any other user, admin analytics, or aggregate collection.
+    function isValidJournalData(data) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'content', 'category', 'entryDate', 'createdAt', 'updatedAt', 'revision']) &&
+        data.keys().hasOnly(['id', 'userId', 'title', 'content', 'category', 'entryDate', 'createdAt', 'updatedAt', 'revision']) &&
+        data.id is string &&
+        data.userId is string &&
+        data.title is string &&
+        data.title.size() > 0 &&
+        data.title.size() <= 200 &&
+        data.content is string &&
+        data.content.size() > 0 &&
+        data.content.size() <= 200000 &&
+        (data.category == null || (data.category is string && data.category in [
+          'daily-reflection', 'gratitude', 'quran-reflection', 'dua',
+          'personal-growth', 'good-deeds', 'other'
+        ])) &&
+        data.entryDate is string &&
+        data.entryDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.createdAt is string &&
+        data.updatedAt is string &&
+        data.updatedAt >= data.createdAt &&
+        data.revision is number &&
+        data.revision >= 1;
+    }
     
+    // Phase 5.4: community payload validators. Values mirror src/lib/communityTypes.ts.
+    function isValidPostContent(content) {
+      return content is string &&
+        content.size() > 0 &&
+        content.size() <= 500;
+    }
+
+    function isValidCommunityComment(comment) {
+      return comment.keys().hasAll(['id', 'author', 'authorId', 'text', 'timestamp']) &&
+        comment.keys().hasOnly(['id', 'author', 'authorId', 'text', 'timestamp']) &&
+        comment.id is string &&
+        comment.author is string &&
+        comment.author.size() > 0 &&
+        comment.author.size() <= 80 &&
+        comment.authorId is string &&
+        comment.text is string &&
+        comment.text.size() > 0 &&
+        comment.text.size() <= 300 &&
+        comment.timestamp is string &&
+        comment.timestamp.size() > 0;
+    }
+
     // Users collection
     match /users/{userId} {
       // Anyone authenticated can read user profiles (for leaderboard)
@@ -38,11 +86,15 @@ service cloud.firestore {
         request.resource.data.totalPoints == 0 &&
         request.resource.data.streak == 0;
       
-      // Users can update their own profile, but cannot change role or referralCode
+      // Users can update their own profile, but cannot change role, referralCode, totalPoints, or streak directly
       allow update: if isOwner(userId) && 
         request.resource.data.role == resource.data.role &&
         request.resource.data.referralCode == resource.data.referralCode &&
-        request.resource.data.email == resource.data.email;
+        request.resource.data.email == resource.data.email &&
+        (isAdmin() || (
+          request.resource.data.totalPoints == resource.data.totalPoints &&
+          request.resource.data.streak == resource.data.streak
+        ));
       
       // Only admins can delete users
       allow delete: if isAdmin();
@@ -56,10 +108,14 @@ service cloud.firestore {
       // Authenticated users can create posts with their own authorId
       allow create: if isAuthenticated() && 
         request.resource.data.authorId == request.auth.uid &&
-        request.resource.data.keys().hasAll(['author', 'authorId', 'content', 'timestamp']) &&
-        request.resource.data.content is string &&
-        request.resource.data.content.size() > 0 &&
-        request.resource.data.content.size() <= 500;
+        request.resource.data.keys().hasAll(['author', 'authorId', 'content', 'timestamp', 'comments']) &&
+        request.resource.data.keys().hasOnly(['author', 'authorId', 'content', 'timestamp', 'comments']) &&
+        request.resource.data.author is string &&
+        request.resource.data.author.size() > 0 &&
+        request.resource.data.author.size() <= 80 &&
+        isValidPostContent(request.resource.data.content) &&
+        request.resource.data.timestamp == request.time &&
+        request.resource.data.comments == [];
       
       // Users can update their own posts (for editing content)
       // OR anyone can update to add/delete comments
@@ -67,12 +123,32 @@ service cloud.firestore {
         // Owner editing their post content
         (isOwner(resource.data.authorId) && 
          request.resource.data.authorId == resource.data.authorId &&
-         request.resource.data.author == resource.data.author) ||
-        // Anyone adding/deleting comments (only comments array changes)
+         request.resource.data.author == resource.data.author &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['content']) &&
+         isValidPostContent(request.resource.data.content)) ||
+        // Anyone adding/deleting comments (only comments array changes).
+        // removeAll is used instead of filter because Firestore Rules does not support lambdas.
         (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['comments']) &&
          request.resource.data.authorId == resource.data.authorId &&
          request.resource.data.author == resource.data.author &&
-         request.resource.data.content == resource.data.content)
+         request.resource.data.content == resource.data.content &&
+         request.resource.data.timestamp == resource.data.timestamp &&
+         request.resource.data.comments.size() <= 300 &&
+         (request.resource.data.comments.size() > resource.data.comments.size() ?
+           // Append exactly one new valid comment written by the authenticated user.
+           // removeAll proves that all pre-existing comments are preserved verbatim.
+           request.resource.data.comments.size() == resource.data.comments.size() + 1 &&
+           request.resource.data.comments.removeAll(resource.data.comments).size() == 1 &&
+           isValidCommunityComment(request.resource.data.comments.removeAll(resource.data.comments)[0]) &&
+           request.resource.data.comments.removeAll(resource.data.comments)[0].authorId == request.auth.uid
+           :
+           // Delete exactly one existing comment: the comment author or the post owner may do this.
+           request.resource.data.comments.size() < resource.data.comments.size() &&
+           resource.data.comments.removeAll(request.resource.data.comments).size() == 1 &&
+           (isOwner(resource.data.authorId) ||
+            resource.data.comments.removeAll(request.resource.data.comments)[0].authorId == request.auth.uid)
+         )
+        )
       );
       
       // Users can delete their own posts, admins can delete any post
@@ -84,17 +160,82 @@ service cloud.firestore {
       allow read: if isAuthenticated();
       allow create: if isAuthenticated() && 
         request.resource.data.authorId == request.auth.uid &&
+        request.resource.data.keys().hasOnly(['authorId', 'content', 'author', 'timestamp', 'postId']) &&
         request.resource.data.content is string &&
         request.resource.data.content.size() > 0 &&
         request.resource.data.content.size() <= 300;
-      allow update: if isOwner(resource.data.authorId) || isAdmin();
+      // Authorship is immutable here as well; an author cannot rewrite it to
+      // impersonate another user after creating their comment.
+      allow update: if isAuthenticated() &&
+        request.resource.data.authorId == resource.data.authorId &&
+        request.resource.data.keys().hasOnly(['authorId', 'content', 'author', 'timestamp', 'postId']) &&
+        request.resource.data.content is string &&
+        request.resource.data.content.size() > 0 &&
+        request.resource.data.content.size() <= 300 &&
+        (isOwner(resource.data.authorId) || isAdmin());
       allow delete: if isOwner(resource.data.authorId) || isAdmin();
+    }
+    
+    // Phase 5.4: like identities under posts/{postId}/likes/{userId}.
+    // Counts are derived from these documents; no mutable counter is stored on the post.
+    match /posts/{postId}/likes/{likeId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && 
+        likeId == request.auth.uid &&
+        request.resource.data.keys().hasAll(['postId', 'userId', 'createdAt']) &&
+        request.resource.data.keys().hasOnly(['postId', 'userId', 'createdAt']) &&
+        request.resource.data.postId == postId &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        exists(/databases/$(database)/documents/posts/$(postId));
+      // A repeated like resolves to an update, which is denied: one like per user per post.
+      allow update: if false;
+      allow delete: if isOwner(likeId);
+    }
+    
+    // Phase 5.4: append-only reports. Clients create 'open' records only;
+    // status and resolution fields can be changed by admins alone.
+    match /postReports/{reportId} {
+      // A missing deterministic report must read as "not found" so clients can
+      // pre-check duplicates; existing reports remain reporter/admin-only.
+      allow read: if isAuthenticated() &&
+        (isAdmin() ||
+         !exists(/databases/$(database)/documents/postReports/$(reportId)) ||
+         resource.data.reporterId == request.auth.uid);
+      allow create: if isAuthenticated() &&
+        reportId == request.resource.data.postId + '_' + request.auth.uid &&
+        request.resource.data.keys().hasAll(['id', 'postId', 'reporterId', 'reason', 'details', 'status', 'createdAt']) &&
+        request.resource.data.keys().hasOnly(['id', 'postId', 'reporterId', 'reason', 'details', 'status', 'createdAt']) &&
+        request.resource.data.id == reportId &&
+        request.resource.data.reporterId == request.auth.uid &&
+        request.resource.data.reason in ['spam', 'abuse', 'inappropriate', 'other'] &&
+        request.resource.data.details is string &&
+        request.resource.data.details.size() <= 300 &&
+        request.resource.data.status == 'open' &&
+        request.resource.data.createdAt == request.time &&
+        exists(/databases/$(database)/documents/posts/$(request.resource.data.postId));
+      allow update: if isAdmin() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewedAt', 'resolution']) &&
+        request.resource.data.status in ['open', 'reviewed', 'dismissed', 'actioned'] &&
+        request.resource.data.id == resource.data.id &&
+        request.resource.data.postId == resource.data.postId &&
+        request.resource.data.reporterId == resource.data.reporterId;
+      allow delete: if isAdmin();
     }
     
     // Quran goals collection
     match /quranGoals/{goalId} {
-      allow read: if isAuthenticated();
-      allow write: if isAuthenticated();
+      allow read: if isOwner(resource.data.userId);
+      allow create: if isAuthenticated() && 
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.progress == 0 &&
+        request.resource.data.keys().hasAll(['userId', 'period', 'unit', 'target', 'progress', 'completed', 'createdAt', 'updatedAt']);
+      allow update: if isOwner(resource.data.userId) && 
+        request.resource.data.userId == resource.data.userId &&
+        request.resource.data.period == resource.data.period &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['progress', 'completed', 'updatedAt', 'unit', 'target']);
+      allow delete: if isOwner(resource.data.userId);
     }
     
     // Quran progress tracking
@@ -102,10 +243,115 @@ service cloud.firestore {
       allow read: if isAuthenticated();
       allow write: if isOwner(userId);
     }
+
+    // Quran memorization ranges (Phase 3.3)
+    match /quranMemorization/{rangeId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid && request.resource.data.userId == resource.data.userId;
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    // Quran bookmarks (Phase 3.4)
+    match /quranBookmarks/{bookmarkId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid && request.resource.data.userId == resource.data.userId;
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    // Quran personal notes (Phase 3.4). These remain verse-attached notes and
+    // are separate from the general private journal introduced in Phase 5.2.
+    match /quranNotes/{noteId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid && request.resource.data.userId == resource.data.userId;
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    // Private Personal Journal (Phase 5.2). No public reads, admin reads,
+    // aggregate documents, or client-written score/streak changes are added.
+    // Revision checks prevent stale edits from overwriting newer content.
+    match /journalEntries/{entryId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() &&
+        request.resource.data.id == entryId &&
+        request.resource.data.userId == request.auth.uid &&
+        isValidJournalData(request.resource.data) &&
+        request.resource.data.revision == 1;
+      allow update: if isAuthenticated() &&
+        resource.data.userId == request.auth.uid &&
+        isValidJournalData(request.resource.data) &&
+        request.resource.data.id == entryId &&
+        request.resource.data.id == resource.data.id &&
+        request.resource.data.userId == resource.data.userId &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt >= resource.data.updatedAt &&
+        request.resource.data.revision == resource.data.revision + 1 &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'title', 'content', 'category', 'entryDate', 'updatedAt', 'revision'
+        ]);
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    // Five Pillars learning progress (Phase 4.1)
+    match /fivePillarsProgress/{userId} {
+      allow read: if isOwner(userId);
+      allow write: if isOwner(userId);
+    }
+
+    // Structured Islamic Learning progress (Phase 4.2)
+    match /islamicLearningProgress/{userId} {
+      allow read: if isOwner(userId);
+      allow write: if isOwner(userId);
+    }
+
+    // Islamic Quiz attempts (Phase 4.3)
+    match /islamicQuizAttempts/{attemptId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Optional learning goals (Phase 4.4). Progress is derived from the
+    // authoritative lesson/quiz source records; no aggregate is stored.
+    match /islamicLearningGoals/{userId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId) &&
+        request.resource.data.userId == userId &&
+        request.resource.data.type in ['weekly-lessons', 'total-lessons', 'weekly-quizzes'] &&
+        request.resource.data.target is number &&
+        request.resource.data.enabled is bool;
+      allow delete: if isOwner(userId);
+    }
+
+    // Daily challenge completions (Phase 5.1, hardened in Phase 5.3). One
+    // deterministic document per user/local-day/challenge prevents duplicate
+    // completion records; the rule now enforces that document ID shape. History
+    // is queried directly from these records; no aggregate document is stored.
+    match /dailyChallengeCompletions/{completionId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.keys().hasAll(['userId', 'challengeId', 'dateKey', 'completedAt', 'timezoneOffsetMinutes']) &&
+        request.resource.data.challengeId in [
+          'quran-read', 'salah-on-time', 'dhikr-short',
+          'dua-personal', 'learning-review', 'character-gentle'
+        ] &&
+        request.resource.data.dateKey is string &&
+        request.resource.data.completedAt is string &&
+        request.resource.data.timezoneOffsetMinutes is number &&
+        completionId == request.resource.data.userId + '_' + request.resource.data.dateKey + '_' + request.resource.data.challengeId;
+      // Re-submitting the same deterministic document is a harmless no-op.
+      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([]);
+      allow delete: if false;
+    }
     
-    // Azkar progress tracking
+    // Azkar progress tracking (Phase 5.3: owner-only reads; writes remain
+    // owner-scoped source records only, never profile score/streak writes).
     match /azkarProgress/{userId} {
-      allow read: if isAuthenticated();
+      allow read: if isOwner(userId);
       allow write: if isOwner(userId);
     }
     
@@ -115,17 +361,22 @@ service cloud.firestore {
       allow write: if isOwner(userId);
     }
     
-    // Streaks collection
+    // Streaks collection (Phase 5.3). No client-authoritative streak writes:
+    // derived SAS computes streaks from source records, and authoritative
+    // streaks require a trusted backend with Admin SDK access.
     match /streaks/{userId} {
-      allow read: if isAuthenticated();
-      allow write: if isOwner(userId);
+      allow read: if isOwner(userId);
+      allow write: if false;
     }
     
     // Referrals tracking
     match /referrals/{referralId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated() && (isOwner(resource.data.referredUserId) || isOwner(resource.data.referrerUserId) || isAdmin());
       allow create: if isAuthenticated() && 
-        request.resource.data.referredUserId == request.auth.uid;
+        request.resource.data.referredUserId == request.auth.uid &&
+        request.resource.data.referrerUserId != request.auth.uid && // Cannot refer self
+        request.resource.data.keys().hasAll(['referredUserId', 'referrerUserId', 'timestamp']) &&
+        exists(/databases/$(database)/documents/users/$(request.resource.data.referrerUserId)); // Referrer must exist
       allow update, delete: if isAdmin();
     }
     
@@ -138,6 +389,137 @@ service cloud.firestore {
     // Admin-only collections
     match /analytics/{document=**} {
       allow read, write: if isAdmin();
+    }
+
+    // Phase 6: feedback is private to its owner and administrators. Internal
+    // notes live in an admin-only subcollection so they cannot leak through
+    // the parent document read allowed to feedback owners.
+    function isValidFeedbackData(data) {
+      return data.keys().hasAll(['userId', 'category', 'subject', 'message', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['userId', 'category', 'subject', 'message', 'status', 'createdAt', 'updatedAt', 'adminResponse']) &&
+        data.userId is string &&
+        data.category in ['suggestion', 'bug', 'general', 'question', 'feature_request', 'content_correction'] &&
+        data.subject is string && data.subject.size() > 0 && data.subject.size() <= 120 &&
+        data.message is string && data.message.size() > 0 && data.message.size() <= 5000 &&
+        data.status in ['new', 'reviewing', 'resolved', 'rejected'];
+    }
+
+    match /feedback/{feedbackId} {
+      // The explicit field check keeps filtered collection queries from erroring
+      // on malformed legacy documents that have no owner field.
+      allow read: if isAuthenticated() && (isAdmin() ||
+        ('userId' in resource.data && isOwner(resource.data.userId)));
+      allow create: if isAuthenticated() &&
+        isValidFeedbackData(request.resource.data) &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.status == 'new' &&
+        !('adminResponse' in request.resource.data) &&
+        request.resource.data.createdAt == request.time;
+      allow update: if isAdmin() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'adminResponse', 'updatedAt']) &&
+        request.resource.data.status in ['new', 'reviewing', 'resolved', 'rejected'] &&
+        (!('adminResponse' in request.resource.data) ||
+          (request.resource.data.adminResponse is string && request.resource.data.adminResponse.size() <= 2000)) &&
+        request.resource.data.userId == resource.data.userId &&
+        request.resource.data.category == resource.data.category &&
+        request.resource.data.subject == resource.data.subject &&
+        request.resource.data.message == resource.data.message;
+      allow delete: if false;
+
+      match /internalNotes/{noteId} {
+        allow read: if isAdmin();
+        allow create: if isAdmin() &&
+          request.resource.data.keys().hasOnly(['feedbackId', 'authorId', 'note', 'createdAt']) &&
+          request.resource.data.feedbackId == feedbackId &&
+          request.resource.data.authorId == request.auth.uid &&
+          request.resource.data.note is string &&
+          request.resource.data.note.size() > 0 && request.resource.data.note.size() <= 1000 &&
+          request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    // Phase 6: educational content is public only when published. All writes
+    // require the trusted role read from the caller's own user document.
+    function isValidEducationalContent(data) {
+      return data.keys().hasAll(['type', 'title', 'description', 'content', 'category', 'coverImageUrl', 'reference', 'status', 'authorId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['type', 'title', 'description', 'content', 'category', 'coverImageUrl', 'reference', 'status', 'authorId', 'createdAt', 'updatedAt']) &&
+        data.type in ['tip', 'qa', 'lesson', 'reminder', 'announcement', 'quran_study', 'hadith_study', 'article'] &&
+        data.category in ['aqidah', 'quran', 'hadith', 'worship', 'seerah', 'manners', 'general'] &&
+        data.status in ['draft', 'published', 'archived'] &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 160 &&
+        data.description is string && data.description.size() <= 300 &&
+        data.content is string && data.content.size() > 0 && data.content.size() <= 30000 &&
+        data.reference is string && data.reference.size() <= 300 &&
+        (data.coverImageUrl == null ||
+          (data.coverImageUrl is string && data.coverImageUrl.size() <= 500 && data.coverImageUrl.matches('^https://.*')));
+    }
+
+    match /educationalContent/{contentId} {
+      // Published content is readable by anyone (including unauthenticated visitors).
+      // Drafts and archived content remain admin-only.
+      allow read: if ('status' in resource.data && resource.data.status == 'published') || isAdmin();
+      allow create: if isAdmin() &&
+        isValidEducationalContent(request.resource.data) &&
+        request.resource.data.authorId == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidEducationalContent(request.resource.data) &&
+        request.resource.data.authorId == resource.data.authorId &&
+        request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if false;
+    }
+
+    // Phase 6: in-app announcements. Published entries are readable by
+    // everyone; drafts and archives remain admin-only.
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll(['title', 'body', 'type', 'status', 'authorId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['title', 'body', 'type', 'status', 'authorId', 'createdAt', 'updatedAt']) &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 140 &&
+        data.body is string && data.body.size() > 0 && data.body.size() <= 1200 &&
+        data.type in ['announcement', 'reminder'] &&
+        data.status in ['draft', 'published', 'archived'];
+    }
+
+    match /announcements/{announcementId} {
+      // Published announcements are readable by anyone (including unauthenticated visitors).
+      // Drafts and archived entries remain admin-only.
+      allow read: if ('status' in resource.data && resource.data.status == 'published') || isAdmin();
+      allow create: if isAdmin() &&
+        isValidAnnouncement(request.resource.data) &&
+        request.resource.data.authorId == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidAnnouncement(request.resource.data) &&
+        request.resource.data.authorId == resource.data.authorId &&
+        request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if false;
+    }
+
+    // Phase 6: minimal, append-only analytics events. Any visitor may submit
+    // an event; only admins can read them. No PII or free text is accepted.
+    function isValidAnalyticsEvent(data) {
+      return data.keys().hasAll(['sessionId', 'userId', 'authState', 'eventType', 'path', 'featureId', 'contentId', 'timestamp']) &&
+        data.keys().hasOnly(['sessionId', 'userId', 'authState', 'eventType', 'path', 'featureId', 'contentId', 'timestamp']) &&
+        data.sessionId is string && data.sessionId.size() > 0 && data.sessionId.size() <= 100 &&
+        (data.userId == null || data.userId is string) &&
+        data.authState in ['anonymous', 'authenticated'] &&
+        data.eventType in ['page_view', 'feature_view', 'content_view', 'feedback_submitted', 'post_created', 'comment_added', 'challenge_completion', 'lesson_completion', 'quiz_attempt'] &&
+        data.path is string && data.path.size() <= 200 &&
+        (data.featureId == null || data.featureId in ['quran', 'azkar', 'daily-challenges', 'prayer-times', 'community', 'learning', 'journal', 'education', 'feedback', 'notifications', 'profile']) &&
+        (data.contentId == null || (data.contentId is string && data.contentId.size() <= 200)) &&
+        data.timestamp == request.time;
+    }
+
+    match /analyticsEvents/{eventId} {
+      allow read: if isAdmin();
+      allow create: if isValidAnalyticsEvent(request.resource.data) &&
+        (request.auth == null ?
+          request.resource.data.userId == null && request.resource.data.authState == 'anonymous' :
+          request.resource.data.userId == request.auth.uid && request.resource.data.authState == 'authenticated');
+      allow update, delete: if false;
     }
     
     // Deny all other access

@@ -2,12 +2,11 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Moon, Sun, Sunrise, Star, Heart, Check, ChevronRight, ArrowLeft, Lock } from "lucide-react";
 import { useState, useCallback, useEffect, useMemo, memo } from "react";
 import { Progress } from "@/components/ui/progress";
-import { useLang } from "@/contexts/LanguageContext";
-import { useAuth } from "@/contexts/AuthContext";
+import { useLang } from "@/contexts/langContext";
+import { useAuth } from "@/contexts/authContext";
 import { markAzkarCompleted, isAzkarCompletedToday, getSalahCompletionCount } from "@/lib/azkarService";
+import { loadDerivedSasSummary } from "@/lib/sasService";
 import { toast } from "sonner";
-import { doc, updateDoc, increment } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 
 interface DuaItem {
   textAr: string;
@@ -114,11 +113,11 @@ const generalDuaPool: DuaItem[] = [
 ];
 
 const duaSteps = [
-  { step: 1, count: 10, reward: 10 },
-  { step: 2, count: 15, reward: 15 },
-  { step: 3, count: 20, reward: 20 },
-  { step: 4, count: 25, reward: 25 },
-  { step: 5, count: 30, reward: 30 },
+  { step: 1, count: 10 },
+  { step: 2, count: 15 },
+  { step: 3, count: 20 },
+  { step: 4, count: 25 },
+  { step: 5, count: 30 },
 ];
 
 const categories: AzkarCategory[] = [
@@ -174,54 +173,39 @@ const DuaCounter = memo(function DuaCounter({ dua, onComplete, lang }: { dua: Du
 });
 
 // ─── General Dua Step ───
-function GeneralDuaStep({ 
-  step, 
-  count, 
-  reward, 
-  userId, 
-  onStepComplete 
-}: { 
-  step: number; 
-  count: number; 
-  reward: number; 
-  userId: string;
+function GeneralDuaStep({
+  step,
+  count,
+  onStepComplete,
+}: {
+  step: number;
+  count: number;
   onStepComplete: (step: number) => void;
 }) {
   const { t, lang } = useLang();
   const duas = generalDuaPool.slice(0, count);
   const [completedSet, setCompletedSet] = useState<Set<number>>(new Set());
-  const [pointsAwarded, setPointsAwarded] = useState(false);
+  const [completionNotified, setCompletionNotified] = useState(false);
   const allDone = completedSet.size >= count;
 
-  // Award points when all duas are completed
+  // General Dua steps are session-only: no durable source record exists, so
+  // they cannot be counted toward SAS without an untrusted client write.
   useEffect(() => {
-    if (allDone && !pointsAwarded && userId) {
-      const awardPoints = async () => {
-        try {
-          const userRef = doc(db, "users", userId);
-          await updateDoc(userRef, {
-            totalPoints: increment(reward),
-          });
-          setPointsAwarded(true);
-          toast.success(`+${reward} SAS earned!`);
-          onStepComplete(step);
-        } catch (error) {
-          console.error("Error awarding points:", error);
-        }
-      };
-      awardPoints();
+    if (allDone && !completionNotified) {
+      setCompletionNotified(true);
+      onStepComplete(step);
     }
-  }, [allDone, pointsAwarded, userId, reward, step, onStepComplete]);
+  }, [allDone, completionNotified, onStepComplete, step]);
 
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-3">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-bold text-foreground">{t.step} {step} — {count} {t.duas}</h3>
-        <span className="text-xs text-primary">+{reward} SAS</span>
+        <span className="text-[10px] text-muted-foreground">{t.sasSessionOnly}</span>
       </div>
       {allDone && (
         <div className="card-elevated border-primary/50 text-center py-3">
-          <p className="text-primary font-semibold text-sm">✓ {t.step} {step} {t.completed}! +{reward} SAS</p>
+          <p className="text-primary font-semibold text-sm">✓ {t.step} {step} {t.completed}</p>
         </div>
       )}
       <div className="space-y-2">
@@ -290,11 +274,23 @@ export default function AzkarPage() {
     };
   }, [user]);
 
-  const handleCategoryComplete = async (categoryId: string, reward: number) => {
-    if (!user) return;
+  const handleCategoryComplete = async (categoryId: string) => {
+    if (!user) {
+      toast.info(
+        lang === "ar"
+          ? "سجّل الدخول لحسابك لكسب وحفظ نقاط SAS بعد كل إنجاز"
+          : "Sign in to earn & save SAS points after each completion!",
+      );
+      setTimeout(() => {
+        setSelectedCat(null);
+        setCompletedDuas(0);
+      }, 1500);
+      return;
+    }
     
     try {
-      await markAzkarCompleted(user.uid, categoryId, reward);
+      const result = await markAzkarCompleted(user.uid, categoryId);
+      void loadDerivedSasSummary(user.uid);
       
       if (categoryId === "salah") {
         const newCount = salahCount + 1;
@@ -307,7 +303,8 @@ export default function AzkarPage() {
         setCompletedCategories(prev => ({ ...prev, [categoryId]: true }));
       }
       
-      toast.success(`${t.completed}! +${reward} SAS`);
+      const message = t[result.messageKey as keyof typeof t] ?? t.sasActivitySaved;
+      toast.success(`${t.completed}: ${message}`);
       
       // Navigate back to list after a short delay
       setTimeout(() => {
@@ -327,7 +324,7 @@ export default function AzkarPage() {
     const allStepsCompleted = completedSteps.size === 5;
     
     return (
-      <div className="min-h-screen pb-24 px-4 pt-6 max-w-lg mx-auto">
+      <div className="min-h-screen bg-background pb-24 px-4 pt-6 max-w-lg mx-auto">
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
           <button onClick={() => { setSelectedCat(null); setCompletedSteps(new Set()); }} className="text-primary text-sm mb-4 flex items-center gap-1">
             <ArrowLeft size={16} /> {t.back}
@@ -349,7 +346,7 @@ export default function AzkarPage() {
             </div>
           )}
           <div className="space-y-3">
-            {duaSteps.map(({ step, count, reward }) => {
+            {duaSteps.map(({ step, count }) => {
               const isCompleted = completedSteps.has(step);
               const isLocked = !allStepsCompleted && completedSteps.size > 0 && !completedSteps.has(step) && step !== Math.min(...Array.from(completedSteps)) + 1 && step !== 1;
               const canAccess = allStepsCompleted || completedSteps.size === 0 || step === 1 || completedSteps.has(step - 1);
@@ -369,7 +366,7 @@ export default function AzkarPage() {
                     </div>
                     <div>
                       <p className="text-sm font-semibold text-foreground">{t.step} {step}</p>
-                      <p className="text-[10px] text-muted-foreground">{count} {t.duas} • +{reward} SAS</p>
+                      <p className="text-[10px] text-muted-foreground">{count} {t.duas} · {t.sasSessionOnly}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -390,16 +387,14 @@ export default function AzkarPage() {
   if (selectedCat === "general" && selectedStep !== null) {
     const stepData = duaSteps.find(s => s.step === selectedStep)!;
     return (
-      <div className="min-h-screen pb-24 px-4 pt-6 max-w-lg mx-auto">
+      <div className="min-h-screen bg-background pb-24 px-4 pt-6 max-w-lg mx-auto">
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
           <button onClick={() => setSelectedStep(null)} className="text-primary text-sm mb-4 flex items-center gap-1">
             <ArrowLeft size={16} /> {t.back}
           </button>
-          <GeneralDuaStep 
-            step={stepData.step} 
-            count={stepData.count} 
-            reward={stepData.reward} 
-            userId={user?.uid || ""} 
+          <GeneralDuaStep
+            step={stepData.step}
+            count={stepData.count}
             onStepComplete={(step) => {
               setCompletedSteps(prev => new Set(prev).add(step));
               setTimeout(() => setSelectedStep(null), 2000);
@@ -421,7 +416,7 @@ export default function AzkarPage() {
         : t.comeBackTomorrow || "Come back tomorrow";
       
       return (
-        <div className="min-h-screen pb-24 px-4 pt-6 max-w-lg mx-auto">
+        <div className="min-h-screen bg-background pb-24 px-4 pt-6 max-w-lg mx-auto">
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
             <button onClick={() => setSelectedCat(null)} className="text-primary text-sm mb-4 flex items-center gap-1">
               <ArrowLeft size={16} /> {t.back}
@@ -430,7 +425,7 @@ export default function AzkarPage() {
               <Lock size={40} className="text-primary mx-auto mb-4" />
               <p className="text-lg font-bold text-foreground mb-2">{t.completed} ✓</p>
               <p className="text-sm text-muted-foreground">{message}</p>
-              <p className="text-xs text-primary mt-2">+{cat.reward} SAS</p>
+              <p className="text-xs text-muted-foreground mt-2">{t.sasAwardUnavailable}</p>
             </div>
           </motion.div>
         </div>
@@ -438,7 +433,7 @@ export default function AzkarPage() {
     }
 
     return (
-      <div className="min-h-screen pb-24 px-4 pt-6 max-w-lg mx-auto">
+      <div className="min-h-screen bg-background pb-24 px-4 pt-6 max-w-lg mx-auto">
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
           <button onClick={() => { 
             setSelectedCat(null); 
@@ -452,7 +447,7 @@ export default function AzkarPage() {
               <h2 className="text-lg font-bold text-foreground">{lang === "ar" ? cat.nameAr : cat.nameEn}</h2>
               <p className="text-xs text-muted-foreground font-amiri">{lang === "ar" ? cat.nameEn : cat.nameAr}</p>
             </div>
-            <span className="text-xs text-primary">+{cat.reward} SAS</span>
+            <span className="text-xs text-muted-foreground">{t.sasAwardUnavailable}</span>
           </div>
 
           <div className="space-y-3">
@@ -470,12 +465,12 @@ export default function AzkarPage() {
             <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }}
               className="mt-4 card-elevated gold-glow text-center py-4">
               <p className="text-primary font-bold text-lg">🎉 {t.completed}!</p>
-              <p className="text-sm text-muted-foreground mb-3">+{cat.reward} SAS</p>
+              <p className="text-xs text-muted-foreground mb-3">{t.sasAwardUnavailable}</p>
               <button
-                onClick={() => handleCategoryComplete(cat.id, cat.reward)}
+                onClick={() => void handleCategoryComplete(cat.id)}
                 className="px-6 py-2 rounded-lg gold-gradient-bg text-primary-foreground font-semibold text-sm"
               >
-                Finish & Claim Reward
+                {t.sasFinishActivity}
               </button>
             </motion.div>
           )}
@@ -487,8 +482,17 @@ export default function AzkarPage() {
   // Category list
   if (loading) {
     return (
-      <div className="min-h-screen pb-24 px-4 pt-6 max-w-lg mx-auto">
-        <div className="space-y-3">
+      <div className="min-h-screen bg-background pb-24">
+        <div className="bg-emerald-deep dark:bg-card px-6 pt-12 pb-16 rounded-b-[3rem]">
+          <div className="max-w-lg mx-auto flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-white/15 dark:bg-muted" />
+            <div>
+              <div className="h-5 w-24 bg-white/20 dark:bg-muted rounded mb-1" />
+              <div className="h-3 w-36 bg-white/10 dark:bg-muted/60 rounded" />
+            </div>
+          </div>
+        </div>
+        <div className="px-4 -mt-6 max-w-lg mx-auto space-y-3 pt-6">
           {[1, 2, 3, 4, 5].map((i) => (
             <div key={i} className="card-elevated animate-pulse">
               <div className="flex items-center gap-3">
@@ -506,12 +510,29 @@ export default function AzkarPage() {
   }
 
   return (
-    <div className="min-h-screen pb-24 px-4 pt-6 max-w-lg mx-auto">
-      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-        <h1 className="text-xl font-bold text-foreground mb-1 flex items-center gap-2">
-          <Moon size={22} className="text-primary" /> {t.azkar}
-        </h1>
-        <p className="text-xs text-muted-foreground mb-4">{t.independentCategories}</p>
+    <div className="min-h-screen bg-background pb-24">
+      {/* Page header */}
+      <div className="bg-emerald-deep dark:bg-card text-white dark:text-foreground px-6 pt-12 pb-16 rounded-b-[3rem] relative overflow-hidden transition-colors">
+        <div className="absolute top-0 right-0 w-48 h-48 bg-white/5 dark:bg-primary/5 rounded-full -mr-16 -mt-16 blur-3xl pointer-events-none" />
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="relative z-10 max-w-lg mx-auto"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-white/15 dark:bg-muted flex items-center justify-center">
+              <Moon size={22} className="text-white dark:text-foreground" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold">{t.azkar}</h1>
+              <p className="text-xs text-white/70 dark:text-muted-foreground">{t.independentCategories}</p>
+            </div>
+          </div>
+        </motion.div>
+      </div>
+
+      <div className="px-4 -mt-6 relative z-10 max-w-lg mx-auto">
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
 
         <div className="space-y-3">
           {categories.map((c, i) => {
@@ -535,7 +556,7 @@ export default function AzkarPage() {
                   <div>
                     <p className="text-sm font-semibold text-foreground">{lang === "ar" ? c.nameAr : c.nameEn}</p>
                     <p className="text-xs text-muted-foreground font-amiri">{lang === "ar" ? c.nameEn : c.nameAr}</p>
-                    {c.reward > 0 && <p className="text-[10px] text-primary">+{c.reward} SAS</p>}
+                    {c.reward > 0 && <p className="text-[10px] text-muted-foreground">{t.sasAwardUnavailable}</p>}
                     {c.id === "salah" && salahCount > 0 && (
                       <p className="text-[10px] text-muted-foreground">{salahCount}/5 {t.completed || "completed"}</p>
                     )}
@@ -555,7 +576,8 @@ export default function AzkarPage() {
             );
           })}
         </div>
-      </motion.div>
+        </motion.div>
+      </div>
     </div>
   );
 }

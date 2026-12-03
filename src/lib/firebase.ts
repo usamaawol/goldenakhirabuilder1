@@ -1,6 +1,10 @@
 import { initializeApp } from "firebase/app";
-import { getAuth, GoogleAuthProvider } from "firebase/auth";
-import { getFirestore, enableIndexedDbPersistence } from "firebase/firestore";
+import { connectAuthEmulator, getAuth, GoogleAuthProvider } from "firebase/auth";
+import {
+  connectFirestoreEmulator,
+  enableIndexedDbPersistence,
+  getFirestore,
+} from "firebase/firestore";
 import { getAnalytics } from "firebase/analytics";
 
 const firebaseConfig = {
@@ -13,19 +17,31 @@ const firebaseConfig = {
   measurementId: "G-GBJ8L8W9P8",
 };
 
-const app = initializeApp(firebaseConfig);
+/** Explicit opt-in only. Tests set VITE_USE_FIREBASE_EMULATORS=true for a demo project. */
+const emulatorMode = import.meta.env.VITE_USE_FIREBASE_EMULATORS === "true";
+
+const activeConfig = emulatorMode
+  ? { ...firebaseConfig, projectId: "demo-goldenakhira", authDomain: "demo-goldenakhira.firebaseapp.com" }
+  : firebaseConfig;
+
+const app = initializeApp(activeConfig);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 export const db = getFirestore(app);
 
-// Enable offline persistence
-enableIndexedDbPersistence(db).catch((err) => {
-  console.warn("Firestore persistence failed:", err.code);
-});
+if (emulatorMode) {
+  connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
+  connectFirestoreEmulator(db, "127.0.0.1", 8080);
+} else {
+  // Enable offline persistence only for the real app; emulator tests use a clean state.
+  enableIndexedDbPersistence(db).catch((err) => {
+    console.warn("Firestore persistence failed:", err.code);
+  });
+}
 
-// Analytics (only in browser)
+// Analytics (only in the real browser app; emulator runs never call production Analytics).
 let analytics: ReturnType<typeof getAnalytics> | null = null;
-if (typeof window !== "undefined") {
+if (typeof window !== "undefined" && !emulatorMode) {
   try {
     analytics = getAnalytics(app);
   } catch (e) {

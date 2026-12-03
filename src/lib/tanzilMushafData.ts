@@ -110,14 +110,12 @@ const JUZ_DATA: [number, number][] = [
   [78, 1]    // Juz 30
 ];
 
-// Build Juz lookup: which Juz does each page belong to
-function getJuzForPage(pageNum: number): number {
-  const [surah, ayah] = PAGE_DATA[pageNum - 1];
-  
-  for (let juz = JUZ_DATA.length - 1; juz >= 0; juz--) {
-    const [juzSurah, juzAyah] = JUZ_DATA[juz];
-    if (surah > juzSurah || (surah === juzSurah && ayah >= juzAyah)) {
-      return juz + 1;
+// Build Juz lookup: which Juz does each page belong to (matches getJuzStartPage so Juz 4, 7, 11 match their starting pages)
+function getJuzForPageInternal(pageNum: number): number {
+  if (pageNum < 1 || pageNum > 604) return 1;
+  for (let juz = JUZ_DATA.length; juz >= 1; juz--) {
+    if (pageNum >= getJuzStartPage(juz)) {
+      return juz;
     }
   }
   return 1;
@@ -128,7 +126,7 @@ export const MUSHAF_PAGES: MushafPage[] = PAGE_DATA.map((data, index) => ({
   page: index + 1,
   surah: data[0],
   startAyah: data[1],
-  juz: getJuzForPage(index + 1)
+  juz: getJuzForPageInternal(index + 1)
 }));
 
 export function getPageContent(
@@ -164,31 +162,77 @@ export function getPageContent(
 }
 
 export function getSurahStartPage(surahNum: number): number {
-  for (let i = 0; i < PAGE_DATA.length; i++) {
-    if (PAGE_DATA[i][0] === surahNum && PAGE_DATA[i][1] === 1) {
-      return i + 1;
-    }
-    if (PAGE_DATA[i][0] === surahNum) {
-      return i + 1;
-    }
-  }
-  return 1;
+  if (surahNum < 1 || surahNum > 114) return 1;
+  return getPageForAyah(surahNum, 1);
 }
 
 export function getJuzStartPage(juzNum: number): number {
   if (juzNum < 1 || juzNum > 30) return 1;
-  
   const [juzSurah, juzAyah] = JUZ_DATA[juzNum - 1];
-  
-  // Find the page that starts with this exact surah:ayah
-  for (let i = 0; i < PAGE_DATA.length; i++) {
+  return getPageForAyah(juzSurah, juzAyah);
+}
+
+export function getPageForAyah(surahNum: number, ayahNum: number): number {
+  if (surahNum < 1 || ayahNum < 1) return 1;
+
+  for (let i = PAGE_DATA.length - 1; i >= 0; i--) {
     const [pageSurah, pageAyah] = PAGE_DATA[i];
-    if (pageSurah === juzSurah && pageAyah === juzAyah) {
+    if (surahNum > pageSurah || (surahNum === pageSurah && ayahNum >= pageAyah)) {
       return i + 1;
     }
   }
-  
+
   return 1;
 }
 
 export { PAGE_DATA, JUZ_DATA };
+
+/**
+ * Exact starting [surah, ayah] for all 60 Ahzab (1-60) in the Madinah Mushaf.
+ */
+export const HIZB_DATA: [number, number][] = [
+  [1, 1], [2, 75], [2, 142], [2, 203], [2, 253], [3, 15], [3, 93], [3, 171], [4, 24], [4, 88],
+  [4, 148], [5, 27], [5, 82], [6, 36], [6, 111], [7, 1], [7, 88], [7, 171], [8, 41], [9, 34],
+  [9, 93], [10, 26], [11, 6], [11, 84], [12, 53], [13, 19], [15, 1], [16, 51], [17, 1], [17, 99],
+  [18, 75], [20, 1], [21, 1], [22, 1], [23, 1], [24, 21], [25, 21], [26, 111], [27, 56], [28, 51],
+  [29, 46], [31, 22], [33, 31], [34, 24], [36, 28], [37, 145], [39, 32], [40, 41], [41, 47], [43, 24],
+  [46, 1], [48, 18], [51, 31], [55, 1], [58, 1], [62, 1], [67, 1], [72, 1], [78, 1], [87, 1],
+];
+
+/**
+ * Returns the exact Madinah Mushaf page for a Hizb quarter (1-240).
+ */
+export function getHizbStartPage(hizbQuarter: number): number {
+  const hizbIndex = Math.max(0, Math.min(HIZB_DATA.length - 1, Math.floor((hizbQuarter - 1) / 4)));
+  const [surah, ayah] = HIZB_DATA[hizbIndex];
+  return getPageForAyah(surah, ayah);
+}
+
+export function getHizbInfo(hizbNum: number) {
+  const idx = Math.max(0, Math.min(HIZB_DATA.length - 1, hizbNum - 1));
+  const [surah, ayah] = HIZB_DATA[idx];
+  const page = getPageForAyah(surah, ayah);
+  return {
+    hizb: idx + 1,
+    surah,
+    ayah,
+    page,
+    juz: Math.ceil((idx + 1) / 2),
+  };
+}
+
+export function normalizeArabicForSearch(text: string): string {
+  return text
+    .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, "")
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .replace(/ؤ/g, "و")
+    .replace(/ئ/g, "ي")
+    .trim();
+}
+
+/** Returns the Juz number (1-30) for a given page. Exported for use in reader. */
+export function getJuzForPage(pageNum: number): number {
+  return getJuzForPageInternal(pageNum);
+}

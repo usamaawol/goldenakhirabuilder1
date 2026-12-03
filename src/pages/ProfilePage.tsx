@@ -1,32 +1,63 @@
 import { motion } from "framer-motion";
-import { User, LogOut, Share2, Copy, Check, Globe, ChevronRight, Flame, Star, BookOpen, Moon, Calendar, Edit2, X } from "lucide-react";
-import { useAuth } from "@/contexts/AuthContext";
-import { useLang } from "@/contexts/LanguageContext";
+import {
+  User, LogOut, Share2, Check, Globe, ChevronRight, Edit2, X,
+  Bell, ShieldCheck, Moon, Sun, Info, Trash2,
+} from "lucide-react";
+import { useAuth } from "@/contexts/authContext";
+import { useLang } from "@/contexts/langContext";
+import { useTheme } from "@/contexts/ThemeContext";
+import { tr } from "@/lib/i18n";
+import { useDerivedSas } from "@/hooks/useDerivedSas";
+import SasSummaryCard from "@/components/SasSummaryCard";
 import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { doc, updateDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { isAdminUserData } from "@/lib/adminAuthorization";
 import { toast } from "sonner";
 
 export default function ProfilePage() {
   const { user, userData, loginWithGoogle, logout, loading } = useAuth();
   const { t, lang, setLang } = useLang();
+  const { theme, toggleTheme } = useTheme();
+  const {
+    summary, rankInfo, loading: sasLoading, error: sasError, reload: reloadSas,
+  } = useDerivedSas(user?.uid, userData?.referralCode);
   const [copied, setCopied] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
   const [newName, setNewName] = useState("");
+  const navigate = useNavigate();
 
   const handleCopyReferral = () => {
-    if (userData?.referralCode) {
-      const link = `${window.location.origin}?ref=${userData.referralCode}`;
-      navigator.clipboard.writeText(link);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+    if (!user || !userData?.referralCode) {
+      toast.info(tr(lang, {
+        en: "Please sign in to get and share your personal invite link.",
+        ar: "سجّل الدخول للحصول على رابط الدعوة الخاص بك ومشاركته",
+        om: "Liinkii afeerraa kee argachuu fi qooduuf seeni.",
+        am: "የግል ግብዣ አገናኝዎን ለማግኘትና ለማጋራት ይግቡ።",
+      }));
+      return;
     }
+    const link = `${window.location.origin}?ref=${userData.referralCode}`;
+    navigator.clipboard.writeText(link);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
 
   const handleShare = () => {
-    if (userData?.referralCode && navigator.share) {
+    if (!user || !userData?.referralCode) {
+      toast.info(tr(lang, {
+        en: "Please sign in to share your personal invite link.",
+        ar: "يرجى تسجيل الدخول لمشاركة رابط الدعوة الخاص بك",
+        om: "Liinkii afeerraa kee qooduuf seeni.",
+        am: "የግል ግብዣ አገናኝዎን ለማጋራት ይግቡ።",
+      }));
+      if (!user) void loginWithGoogle();
+      return;
+    }
+    if (navigator.share) {
       navigator.share({
-        title: "Ramadan Faith",
+        title: "Golden Ahkira",
         text: t.sasForFriend,
         url: `${window.location.origin}?ref=${userData.referralCode}`,
       }).catch(() => {});
@@ -42,16 +73,24 @@ export default function ProfilePage() {
 
   const handleSaveName = async () => {
     if (!user || !newName.trim()) return;
-    
     try {
       const userRef = doc(db, "users", user.uid);
       await updateDoc(userRef, { name: newName.trim() });
-      toast.success("Name updated successfully!");
+      toast.success(tr(lang, {
+        en: "Name updated successfully!",
+        ar: "تم تحديث الاسم بنجاح!",
+        om: "Maqaan milkaa'inaan haaromfameera!",
+        am: "ስም በተሳካ ሁኔታ ተሻሽሏል!",
+      }));
       setIsEditingName(false);
-      // Reload page to refresh userData
       window.location.reload();
     } catch (error) {
-      toast.error("Failed to update name");
+      toast.error(tr(lang, {
+        en: "Failed to update name",
+        ar: "تعذر تحديث الاسم",
+        om: "Maqaa haaromsuun hin danda'amne",
+        am: "ስም ማሻሻል አልተቻለም",
+      }));
       console.error(error);
     }
   };
@@ -63,7 +102,7 @@ export default function ProfilePage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
       </div>
     );
@@ -71,30 +110,57 @@ export default function ProfilePage() {
 
   if (!user) {
     return (
-      <div className="min-h-screen pb-24 px-4 pt-6 max-w-lg mx-auto flex flex-col items-center justify-center">
-        <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} className="text-center">
-          <div className="w-20 h-20 rounded-full gold-gradient-bg flex items-center justify-center mx-auto mb-4 gold-glow-strong">
-            <User size={36} className="text-primary-foreground" />
+      <div className="min-h-screen pb-28 md:pb-10 px-4 pt-6 max-w-2xl mx-auto flex flex-col items-center justify-center bg-background">
+        <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} className="text-center w-full space-y-6">
+          <div>
+            <div className="w-20 h-20 rounded-full gold-gradient-bg flex items-center justify-center mx-auto mb-4 gold-glow-strong">
+              <User size={36} className="text-primary-foreground" />
+            </div>
+            <h2 className="text-xl font-bold text-foreground mb-2">{t.welcomeTo}</h2>
+            <p className="text-sm text-muted-foreground mb-6">{t.signInToTrack}</p>
+            <button
+              onClick={loginWithGoogle}
+              className="px-8 py-3 rounded-xl gold-gradient-bg text-primary-foreground font-semibold text-sm active:scale-95 transition-transform gold-glow flex items-center gap-2 mx-auto"
+            >
+              <svg viewBox="0 0 24 24" className="w-5 h-5" fill="currentColor">
+                <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 01-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" fill="#4285F4"/>
+                <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+                <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
+                <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+              </svg>
+              {t.signInWithGoogle}
+            </button>
           </div>
-          <h2 className="text-xl font-bold text-foreground mb-2">{t.welcomeTo}</h2>
-          <p className="text-sm text-muted-foreground mb-6">{t.signInToTrack}</p>
-          <button onClick={loginWithGoogle}
-            className="px-8 py-3 rounded-xl gold-gradient-bg text-primary-foreground font-semibold text-sm active:scale-95 transition-transform gold-glow flex items-center gap-2 mx-auto">
-            <svg viewBox="0 0 24 24" className="w-5 h-5" fill="currentColor">
-              <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 01-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" fill="#4285F4"/>
-              <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
-              <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
-              <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
-            </svg>
-            {t.signInWithGoogle}
-          </button>
+
+          <div className="card-elevated text-left">
+            <div className="flex justify-center mb-3">
+              <div className="w-12 h-12 rounded-xl gold-gradient-bg flex items-center justify-center">
+                <Share2 size={22} className="text-primary-foreground" />
+              </div>
+            </div>
+            <h3 className="text-base font-bold text-foreground text-center mb-1">{t.inviteFriends}</h3>
+            <p className="text-xs text-primary text-center mb-3">🎁 {t.sasForFriend}</p>
+            <button
+              onClick={handleShare}
+              className="w-full py-3 rounded-xl gold-gradient-bg text-primary-foreground font-semibold text-sm active:scale-[0.98] transition-transform flex items-center justify-center gap-2"
+            >
+              <Share2 size={16} />
+              {t.shareInviteLink}
+            </button>
+          </div>
+
+          <div className="pt-2">
+            <Link to="/privacy" className="text-xs text-primary hover:underline">
+              Privacy Policy
+            </Link>
+          </div>
         </motion.div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen pb-24 px-4 pt-6 max-w-lg mx-auto">
+    <div className="min-h-screen pb-28 md:pb-10 px-4 pt-6 max-w-2xl mx-auto bg-background">
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
         {/* Avatar */}
         <div className="flex flex-col items-center mb-4">
@@ -105,15 +171,15 @@ export default function ProfilePage() {
               {userData?.name?.charAt(0) || "U"}
             </div>
           )}
-          
+
           {isEditingName ? (
             <div className="flex items-center gap-2 mb-2">
               <input
                 type="text"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
-                className="px-3 py-1 rounded-lg bg-secondary border border-border text-foreground text-sm"
-                placeholder="Enter name"
+                className="px-3 py-1 rounded-lg bg-secondary border border-border text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                placeholder={tr(lang, { en: "Enter name", ar: "أدخل الاسم", om: "Maqaa galchi", am: "ስም ያስገቡ" })}
                 autoFocus
               />
               <button onClick={handleSaveName} className="p-1.5 rounded-lg bg-primary text-primary-foreground">
@@ -131,35 +197,42 @@ export default function ProfilePage() {
               </button>
             </div>
           )}
-          
+
           <p className="text-xs text-muted-foreground">{userData?.email}</p>
-          <div className="mt-2 px-5 py-2 rounded-full gold-gradient-bg gold-glow">
-            <span className="text-sm font-bold text-primary-foreground">{t.sasPoints} {userData?.totalPoints ?? 0} ⭐</span>
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+            <div className="px-5 py-2 rounded-full gold-gradient-bg gold-glow">
+              <span className="text-sm font-bold text-primary-foreground">
+                {t.sasDerivedLabel}: {summary?.points ?? 0} ⭐
+              </span>
+            </div>
+            {rankInfo && (
+              <div className="px-4 py-2 rounded-full bg-secondary border border-border">
+                <span className="text-xs font-bold text-foreground">
+                  🏆 {tr(lang, {
+                    en: `Your rank is : ${rankInfo.rank}`,
+                    ar: `ترتيبك هو : ${rankInfo.rank}`,
+                    om: `Sadarkaan kee : ${rankInfo.rank}`,
+                    am: `ደረጃዎ : ${rankInfo.rank}`,
+                  })}
+                </span>
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Statistics Grid */}
-        <div className="card-elevated mb-4">
-          <h3 className="text-sm font-bold text-foreground text-right flex items-center justify-end gap-1 mb-3">
+        {/* Derived SAS summary */}
+        <div className="mb-4">
+          <h3 className="text-sm font-bold text-foreground text-right mb-2 flex items-center justify-end gap-1">
             {t.statistics} 🏆
           </h3>
-          <div className="grid grid-cols-2 gap-3">
-            {[
-              { label: t.weeklyScore, value: "0", icon: Calendar, suffix: t.pts },
-              { label: t.totalScore, value: String(userData?.totalPoints ?? 0), icon: Star, suffix: t.pts },
-              { label: t.azkarStreak, value: "0", icon: Moon, suffix: t.days },
-              { label: t.quranStreak, value: "0", icon: BookOpen, suffix: t.days },
-              { label: t.totalStreakLabel, value: String(userData?.streak ?? 0), icon: Flame, suffix: t.days },
-              { label: t.salahStreak, value: "0", icon: Star, suffix: t.days },
-            ].map((stat, i) => (
-              <div key={i} className="bg-secondary/50 rounded-xl p-3 text-right">
-                <div className="flex items-center justify-end gap-1 text-xs text-muted-foreground mb-1">
-                  {stat.label} <stat.icon size={12} />
-                </div>
-                <p className="text-xl font-bold text-primary">{stat.value} <span className="text-xs text-muted-foreground">{stat.suffix}</span></p>
-              </div>
-            ))}
-          </div>
+          <SasSummaryCard
+            summary={summary}
+            userId={user?.uid}
+            loading={sasLoading}
+            error={sasError}
+            compact
+            onRetry={() => void reloadSas()}
+          />
         </div>
 
         {/* Invite Card */}
@@ -180,45 +253,186 @@ export default function ProfilePage() {
             </p>
           </div>
 
-          <button onClick={handleShare}
-            className="w-full py-3 rounded-xl gold-gradient-bg text-primary-foreground font-semibold text-sm active:scale-[0.98] transition-transform flex items-center justify-center gap-2">
-            {t.shareInviteLink} <Share2 size={16} />
+          <button
+            onClick={handleShare}
+            className="w-full py-3 rounded-xl gold-gradient-bg text-primary-foreground font-semibold text-sm active:scale-[0.98] transition-transform flex items-center justify-center gap-2"
+          >
+            {copied ? <Check size={16} /> : <Share2 size={16} />}
+            {copied ? tr(lang, { en: "Copied!", ar: "تم النسخ!", om: "Waraabameera!", am: "ተቀድቷል!" }) : t.shareInviteLink}
           </button>
         </div>
 
         {/* Settings */}
         <div className="card-elevated mb-4 space-y-0 divide-y divide-border">
           {/* Language */}
-          <div className="flex items-center justify-between py-3">
-            <div className="flex items-center gap-3">
+          <div className="py-3">
+            <div className="flex items-center gap-3 mb-2">
               <Globe size={18} className="text-primary" />
               <div>
                 <p className="text-sm font-semibold text-foreground">{t.language}</p>
                 <p className="text-[10px] text-muted-foreground">{t.chooseLanguage}</p>
               </div>
             </div>
-            <div className="flex gap-1">
-              <button onClick={() => setLang("en")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${lang === "en" ? "gold-gradient-bg text-primary-foreground" : "bg-secondary text-muted-foreground"}`}>
-                {t.english}
-              </button>
-              <button onClick={() => setLang("ar")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${lang === "ar" ? "gold-gradient-bg text-primary-foreground" : "bg-secondary text-muted-foreground"}`}>
-                {t.arabic}
-              </button>
+            <div className="flex flex-wrap gap-1.5 mt-1">
+              {(
+                [
+                  { code: "en", label: "English" },
+                  { code: "ar", label: "العربية" },
+                  { code: "om", label: "Afan Oromo" },
+                  { code: "am", label: "አማርኛ" },
+                ] as const
+              ).map(({ code, label }) => (
+                <button
+                  key={code}
+                  onClick={() => setLang(code)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                    lang === code
+                      ? "gold-gradient-bg text-primary-foreground shadow-sm"
+                      : "bg-secondary text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Dark / Light mode toggle */}
+          <div className="flex items-center justify-between py-3">
+            <div className="flex items-center gap-3">
+              {theme === "dark" ? (
+                <Moon size={18} className="text-primary" />
+              ) : (
+                <Sun size={18} className="text-primary" />
+              )}
+              <div>
+                <p className="text-sm font-semibold text-foreground">
+                  {theme === "dark" ? "Dark Mode" : "Light Mode"}
+                </p>
+                <p className="text-[10px] text-muted-foreground">
+                  {theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+                </p>
+              </div>
+            </div>
+            {/* Toggle switch */}
+            <button
+              onClick={toggleTheme}
+              aria-label="Toggle dark mode"
+              className={`relative w-12 h-6 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-background ${
+                theme === "dark" ? "bg-primary" : "bg-secondary border border-border"
+              }`}
+            >
+              <span
+                className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-background shadow-sm transition-transform ${
+                  theme === "dark" ? "translate-x-6" : "translate-x-0"
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Notifications */}
+          <button
+            type="button"
+            onClick={() => navigate("/notifications")}
+            data-testid="profile-notifications-link"
+            className="w-full flex items-center justify-between gap-3 py-3 text-left"
+          >
+            <div className="flex items-center gap-3">
+              <Bell size={18} className="text-primary" />
+              <div>
+                <p className="text-sm font-semibold text-foreground">{t.notifications}</p>
+                <p className="text-[10px] text-muted-foreground">{t.notificationSettingsHelp}</p>
+              </div>
+            </div>
+            <ChevronRight size={16} className={`text-muted-foreground ${lang === "ar" ? "rotate-180" : ""}`} />
+          </button>
+
+          {isAdminUserData(userData) && (
+            <button
+              type="button"
+              onClick={() => navigate("/admin")}
+              data-testid="profile-admin-link"
+              className="w-full flex items-center justify-between gap-3 py-3 text-left"
+            >
+              <div className="flex items-center gap-3">
+                <ShieldCheck size={18} className="text-primary" />
+                <div>
+                  <p className="text-sm font-semibold text-foreground">{t.adminDashboard}</p>
+                  <p className="text-[10px] text-muted-foreground">{t.adminTrustedRoleNotice}</p>
+                </div>
+              </div>
+              <ChevronRight size={16} className={`text-muted-foreground ${lang === "ar" ? "rotate-180" : ""}`} />
+            </button>
+          )}
+        </div>
+
+        {/* About section */}
+        <div className="card-elevated mb-4">
+          <div className="flex items-center gap-3 mb-3">
+            <div className="w-9 h-9 rounded-xl gold-gradient-bg flex items-center justify-center shrink-0">
+              <Info size={16} className="text-primary-foreground" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-foreground">About Golden Ahkira</p>
+              <p className="text-[10px] text-muted-foreground">App information</p>
+            </div>
+          </div>
+          <div className="space-y-2 text-[11px] text-muted-foreground leading-relaxed">
+            <p>
+              <span className="font-semibold text-foreground">Golden Ahkira</span> is a comprehensive Islamic companion
+              app designed to help Muslims strengthen their daily worship and build their Akhirah, one day at a time.
+            </p>
+            <p>
+              Features include Quran reading with audio recitation, prayer times, Qibla compass, Azkar, daily challenges,
+              Islamic learning tracks, a personal journal, and community connection.
+            </p>
+            <div className="pt-2 border-t border-border flex justify-between">
+              <span className="text-muted-foreground">Version</span>
+              <span className="text-foreground font-medium">1.0.0</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Platform</span>
+              <span className="text-foreground font-medium">Web PWA</span>
             </div>
           </div>
         </div>
 
+        {/* Privacy & Account Controls */}
+        <div className="card-elevated mb-4 space-y-2">
+          <Link
+            to="/privacy"
+            className="w-full flex items-center justify-between py-2 text-sm text-foreground hover:text-primary transition-colors"
+          >
+            <span className="flex items-center gap-2.5 font-medium">
+              <ShieldCheck size={16} className="text-primary" />
+              Privacy Policy
+            </span>
+            <ChevronRight size={16} className="text-muted-foreground" />
+          </Link>
+          <div className="border-t border-border" />
+          <Link
+            to="/delete-account"
+            className="w-full flex items-center justify-between py-2 text-sm text-destructive hover:underline"
+          >
+            <span className="flex items-center gap-2.5 font-medium">
+              <Trash2 size={16} />
+              Delete Account &amp; Data
+            </span>
+            <ChevronRight size={16} />
+          </Link>
+        </div>
+
         {/* Sign Out */}
-        <button onClick={logout}
-          className="w-full card-elevated border-destructive/30 flex items-center justify-center gap-2 text-destructive py-3">
+        <button
+          onClick={logout}
+          className="w-full card-elevated border-destructive/30 flex items-center justify-center gap-2 text-destructive py-3 hover:bg-destructive/5 transition-colors"
+        >
           <LogOut size={16} />
           <span className="text-sm font-medium">{t.signOut}</span>
         </button>
 
         <p className="text-center text-xs text-muted-foreground mt-4">
-          RAMADAN FAITH 🌙 – Building Akhirah, One Day at a Time
+          GOLDEN AHKIRA 🌙 – Building Akhirah, One Day at a Time
         </p>
       </motion.div>
     </div>

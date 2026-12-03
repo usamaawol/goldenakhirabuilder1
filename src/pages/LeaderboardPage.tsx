@@ -1,7 +1,7 @@
 import { motion } from "framer-motion";
-import { Trophy, Flame, Medal } from "lucide-react";
-import { useLang } from "@/contexts/LanguageContext";
-import { useAuth } from "@/contexts/AuthContext";
+import { Trophy, Flame, Medal, Info } from "lucide-react";
+import { useLang } from "@/contexts/langContext";
+import { useAuth } from "@/contexts/authContext";
 import { useEffect, useState } from "react";
 import { getLeaderboard, type LeaderboardEntry } from "@/lib/leaderboardService";
 
@@ -45,7 +45,7 @@ export default function LeaderboardPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen pb-24 px-4 pt-6 max-w-lg mx-auto">
+      <div className="min-h-screen pb-28 md:pb-10 px-4 pt-6 max-w-2xl mx-auto">
         <h1 className="text-xl font-bold text-foreground mb-4 flex items-center gap-2">
           <Trophy size={22} className="text-primary" /> {t.leaderboard}
         </h1>
@@ -71,11 +71,14 @@ export default function LeaderboardPage() {
   const rest = leaderboard.slice(7);
 
   return (
-    <div className="min-h-screen pb-24 px-4 pt-6 max-w-lg mx-auto">
+    <div className="min-h-screen pb-28 md:pb-10 px-4 pt-6 max-w-2xl mx-auto">
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-        <h1 className="text-xl font-bold text-foreground mb-4 flex items-center gap-2">
+        <h1 className="text-xl font-bold text-foreground mb-2 flex items-center gap-2">
           <Trophy size={22} className="text-primary" /> {t.leaderboard}
         </h1>
+        <p className="text-[11px] text-muted-foreground leading-relaxed mb-4 flex items-start gap-1.5">
+          <Info size={13} className="mt-0.5 shrink-0" /> {t.sasLeaderboardNotice}
+        </p>
 
         {/* Promotion Zone - Top 7 */}
         {promotionZone.length > 0 && (

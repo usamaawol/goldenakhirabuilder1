@@ -6,49 +6,97 @@
 
 @layer base {
   :root {
-    --background: 225 45% 7%;
-    --foreground: 45 20% 92%;
+    /* Clear White & Emerald Palette */
+    --background: 0 0% 100%;      /* #FFFFFF - Clear White */
+    --foreground: 168 58% 15%;    /* #103C32 - Emerald Green */
 
-    --card: 225 35% 12%;
-    --card-foreground: 45 20% 92%;
+    --card: 0 0% 100%;            /* #FFFFFF - Clear White */
+    --card-foreground: 168 58% 15%;
 
-    --popover: 225 35% 14%;
-    --popover-foreground: 45 20% 92%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 168 58% 15%;
 
-    --primary: 42 65% 52%;
-    --primary-foreground: 225 45% 7%;
+    --primary: 168 58% 15%;       /* Emerald Green */
+    --primary-foreground: 0 0% 100%;
 
-    --secondary: 225 25% 18%;
-    --secondary-foreground: 45 20% 85%;
+    --secondary: 168 25% 95%;     /* Clean Soft Mint Tint */
+    --secondary-foreground: 168 58% 15%;
 
-    --muted: 225 20% 16%;
-    --muted-foreground: 225 15% 50%;
+    --muted: 168 15% 94%;
+    --muted-foreground: 168 20% 40%;
 
-    --accent: 42 50% 40%;
-    --accent-foreground: 45 20% 95%;
+    --accent: 42 65% 52%;         /* Gold Accents */
+    --accent-foreground: 0 0% 100%;
 
-    --destructive: 0 62% 50%;
+    --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 98%;
 
-    --border: 225 20% 20%;
-    --input: 225 25% 18%;
-    --ring: 42 65% 52%;
+    --border: 168 20% 90%;
+    --input: 168 20% 90%;
+    --ring: 168 58% 15%;
 
-    --radius: 0.75rem;
+    --radius: 1.5rem;             /* Refined rounded corners (24px) */
 
-    --gold-glow: 42 80% 55%;
-    --gold-dim: 42 40% 30%;
-    --navy-light: 225 30% 15%;
-    --navy-medium: 225 35% 10%;
+    /* Custom Design Tokens */
+    --emerald-deep: 168 58% 15%;  /* #103C32 */
+    --emerald-soft: 163 45% 24%;  /* Supporting dark/soft emerald */
+    --gold-premium: 42 56% 63%;   /* #D5B66D */
+    --ivory: 0 0% 98%;            /* #FAFAFA - Crisp Off-White */
+    --mint-glass: 168 45% 97%;
 
-    --sidebar-background: 225 45% 7%;
-    --sidebar-foreground: 45 20% 92%;
-    --sidebar-primary: 42 65% 52%;
-    --sidebar-primary-foreground: 225 45% 7%;
-    --sidebar-accent: 225 25% 18%;
-    --sidebar-accent-foreground: 45 20% 92%;
-    --sidebar-border: 225 20% 20%;
-    --sidebar-ring: 42 65% 52%;
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 168 58% 15%;
+    --sidebar-primary: 168 58% 15%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 168 25% 95%;
+    --sidebar-accent-foreground: 168 58% 15%;
+    --sidebar-border: 168 20% 90%;
+    --sidebar-ring: 168 58% 15%;
+  }
+
+  .dark {
+    --background: 240 8% 5%;     /* Obsidian Black #0B0B0D */
+    --foreground: 0 0% 98%;      /* Crisp White #FAFAFA */
+
+    --card: 240 6% 10%;          /* Charcoal Card #18181B */
+    --card-foreground: 0 0% 98%;
+
+    --popover: 240 6% 10%;
+    --popover-foreground: 0 0% 98%;
+
+    --primary: 46 90% 58%;       /* Vibrant Gold #F4C835 */
+    --primary-foreground: 240 8% 7%; /* Deep Charcoal on Gold #111113 */
+
+    --secondary: 240 6% 14%;     /* Elevated Charcoal #222226 */
+    --secondary-foreground: 0 0% 98%;
+
+    --muted: 240 5% 16%;
+    --muted-foreground: 240 5% 63%; /* Warm Neutral Gray #9D9DA6 */
+
+    --accent: 46 90% 58%;        /* Vibrant Gold #F4C835 */
+    --accent-foreground: 240 8% 7%;
+
+    --destructive: 0 72% 58%;
+    --destructive-foreground: 0 0% 98%;
+
+    --border: 240 6% 17%;        /* Subtle Graphite Border #29292E */
+    --input: 240 6% 17%;
+    --ring: 46 90% 58%;
+
+    --emerald-deep: 240 6% 12%;  /* Dark Charcoal Surface in Night Mode */
+    --emerald-soft: 240 6% 17%;
+    --gold-premium: 46 90% 58%;  /* #F4C835 */
+    --ivory: 0 0% 98%;
+    --mint-glass: 240 6% 11%;
+
+    --sidebar-background: 240 8% 6%;
+    --sidebar-foreground: 0 0% 98%;
+    --sidebar-primary: 46 90% 58%;
+    --sidebar-primary-foreground: 240 8% 7%;
+    --sidebar-accent: 240 6% 14%;
+    --sidebar-accent-foreground: 0 0% 98%;
+    --sidebar-border: 240 6% 17%;
+    --sidebar-ring: 46 90% 58%;
   }
 }
 
@@ -63,51 +111,94 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
+  .dark body {
+    background-image:
+      radial-gradient(circle at 50% 0%, rgba(244, 200, 53, 0.08) 0%, transparent 45%),
+      radial-gradient(circle at 85% 30%, rgba(244, 200, 53, 0.04) 0%, transparent 35%);
+    background-attachment: fixed;
+  }
+
   /* Scrollbar styling */
   ::-webkit-scrollbar {
-    width: 4px;
+    width: 6px;
   }
   ::-webkit-scrollbar-track {
     background: hsl(var(--background));
   }
   ::-webkit-scrollbar-thumb {
-    background: hsl(var(--gold-dim));
-    border-radius: 4px;
+    background: hsl(var(--emerald-deep) / 0.2);
+    border-radius: 10px;
   }
 }
 
 @layer components {
-  .gold-glow {
-    box-shadow: 0 0 20px hsl(var(--primary) / 0.15), 0 0 40px hsl(var(--primary) / 0.05);
+  .glass-card {
+    @apply bg-white/70 dark:bg-card/70 backdrop-blur-md border border-white/20 dark:border-border shadow-sm;
   }
 
-  .gold-glow-strong {
-    box-shadow: 0 0 25px hsl(var(--primary) / 0.25), 0 0 50px hsl(var(--primary) / 0.1);
+  .premium-shadow {
+    box-shadow: 0 10px 30px -10px rgba(16, 60, 50, 0.1);
   }
 
-  .gold-border-glow {
-    border: 1px solid hsl(var(--primary) / 0.3);
-    box-shadow: 0 0 15px hsl(var(--primary) / 0.1);
+  .dark .premium-shadow {
+    box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.04);
   }
 
-  .card-elevated {
-    @apply bg-card rounded-2xl p-4 gold-border-glow;
+  .emerald-gradient-bg {
+    background: linear-gradient(135deg, hsl(var(--emerald-deep)), hsl(var(--emerald-soft)));
   }
 
-  .gold-gradient-text {
-    background: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--gold-glow)));
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
-  }
-
-  .gold-gradient-bg {
-    background: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--gold-glow)));
+  .dark .emerald-gradient-bg {
+    --primary-foreground: 0 0% 98%;
+    background: linear-gradient(135deg, hsl(240 6% 12%), hsl(240 6% 16%));
+    border: 1px solid hsl(46 90% 58% / 0.22);
+    color: hsl(0 0% 98%);
   }
 
   .nav-active {
-    @apply text-primary;
-    filter: drop-shadow(0 0 6px hsl(var(--primary) / 0.5));
+    @apply text-primary font-bold;
+    filter: drop-shadow(0 0 4px hsl(var(--primary) / 0.2));
+  }
+  
+  .quran-text-ivory {
+    @apply font-amiri text-2xl leading-loose text-foreground bg-secondary p-6 rounded-3xl border border-border;
+  }
+
+  /* Elevated card — the standard user-facing card */
+  .card-elevated {
+    @apply bg-card border border-border rounded-3xl p-4 premium-shadow;
+  }
+
+  .dark .card-elevated {
+    background: linear-gradient(160deg, hsl(240 6% 11%), hsl(240 6% 9%));
+    border-color: hsl(240 6% 18%);
+  }
+
+  /* Gold gradient button/badge background */
+  .gold-gradient-bg {
+    background: linear-gradient(135deg, hsl(var(--gold-premium)), hsl(42 70% 45%));
+  }
+
+  .dark .gold-gradient-bg {
+    background: linear-gradient(135deg, hsl(var(--gold-premium)), hsl(42 60% 50%));
+  }
+
+  /* Gold glow effect */
+  .gold-glow {
+    box-shadow: 0 0 12px 2px hsl(var(--gold-premium) / 0.25);
+  }
+
+  .gold-glow-strong {
+    box-shadow: 0 0 20px 4px hsl(var(--gold-premium) / 0.35);
+  }
+
+  /* No-scrollbar utility */
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
   }
 }
 

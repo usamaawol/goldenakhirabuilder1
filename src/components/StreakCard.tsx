@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import { Flame } from "lucide-react";
-import { useLang } from "@/contexts/LanguageContext";
+import { useLang } from "@/contexts/langContext";
 
 interface StreakCardProps {
   streak: number;

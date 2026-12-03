@@ -1,39 +1,95 @@
 import { NavLink, useLocation } from "react-router-dom";
-import { Home, BookOpen, Moon, Trophy, Users, User } from "lucide-react";
+import { Home, BookOpen, Compass, Users, User } from "lucide-react";
 import { motion } from "framer-motion";
-import { useLang } from "@/contexts/LanguageContext";
+import { useLang } from "@/contexts/langContext";
 
 export default function BottomNav() {
   const location = useLocation();
   const { t } = useLang();
 
+  // Hide global bottom nav inside Quran reader so the Mushaf page + audio player fit full-screen on mobile
+  if (location.pathname.startsWith("/quran")) {
+    return null;
+  }
+
   const tabs = [
     { to: "/", icon: Home, label: t.home },
     { to: "/quran", icon: BookOpen, label: t.quran },
-    { to: "/azkar", icon: Moon, label: t.azkar },
-    { to: "/leaderboard", icon: Trophy, label: t.leaderboard },
+    { to: "/qibla", icon: Compass, label: t.qibla, center: true },
     { to: "/community", icon: Users, label: t.community },
     { to: "/profile", icon: User, label: t.profile },
   ];
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-50 bg-card/95 backdrop-blur-lg border-t border-border safe-bottom">
-      <div className="flex items-center justify-around px-2 py-2 max-w-lg mx-auto">
-        {tabs.map(({ to, icon: Icon, label }) => {
-          const active = location.pathname === to || (to !== "/" && location.pathname.startsWith(to));
-          return (
-            <NavLink key={to} to={to} className="flex flex-col items-center gap-0.5 px-2 py-1 relative">
-              {active && (
-                <motion.div layoutId="nav-indicator"
-                  className="absolute -top-2 w-8 h-1 rounded-full gold-gradient-bg"
-                  transition={{ type: "spring", stiffness: 400, damping: 30 }} />
-              )}
-              <Icon size={20} className={active ? "nav-active" : "text-muted-foreground"} />
-              <span className={`text-[10px] font-medium ${active ? "text-primary" : "text-muted-foreground"}`}>{label}</span>
-            </NavLink>
-          );
-        })}
-      </div>
-    </nav>
+    <div className="fixed bottom-0 left-0 right-0 z-50 px-4 sm:px-6 pb-5 sm:pb-6 safe-bottom pointer-events-none md:hidden">
+      <nav
+        aria-label="Mobile navigation"
+        className="max-w-md mx-auto rounded-[2.5rem] overflow-visible pointer-events-auto bg-background/95 backdrop-blur-2xl border border-border shadow-2xl dark:bg-[#121215]/95 dark:border-[#28282D] dark:shadow-[0_-4px_24px_rgba(0,0,0,0.6)]"
+      >
+        <div className="flex items-center justify-around px-2 py-2.5">
+          {tabs.map(({ to, icon: Icon, label, center }) => {
+            const active =
+              location.pathname === to ||
+              (to !== "/" && location.pathname.startsWith(to));
+
+            if (center) {
+              return (
+                <NavLink
+                  key={to}
+                  to={to}
+                  data-tour="qibla-nav"
+                  aria-label={label}
+                  className="flex flex-col items-center gap-0.5 relative -mt-8 px-2"
+                >
+                  <div className="w-14 h-14 rounded-full bg-primary flex items-center justify-center text-primary-foreground shadow-lg shadow-primary/30 border-4 border-background transition-transform active:scale-95">
+                    <Icon size={24} />
+                  </div>
+                  <span
+                    className={`text-[9px] font-bold uppercase tracking-tighter transition-colors ${
+                      active ? "text-primary" : "text-muted-foreground"
+                    }`}
+                  >
+                    {label}
+                  </span>
+                </NavLink>
+              );
+            }
+
+            return (
+              <NavLink
+                key={to}
+                to={to}
+                className="flex flex-col items-center gap-1 px-3 py-1 relative group"
+              >
+                {active && (
+                  <motion.div
+                    layoutId="nav-indicator"
+                    className="absolute inset-0 bg-primary/10 rounded-2xl -z-10"
+                    transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                  />
+                )}
+                <Icon
+                  size={20}
+                  className={
+                    active
+                      ? "text-primary"
+                      : "text-muted-foreground group-hover:text-primary transition-colors"
+                  }
+                />
+                <span
+                  className={`text-[9px] font-bold uppercase tracking-tighter transition-colors ${
+                    active
+                      ? "text-primary"
+                      : "text-muted-foreground group-hover:text-primary"
+                  }`}
+                >
+                  {label}
+                </span>
+              </NavLink>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
   );
 }
