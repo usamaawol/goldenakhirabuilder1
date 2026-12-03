@@ -19,6 +19,7 @@ interface QuranBottomControlsProps {
     duration: number;
     repeatMode: RepeatMode;
     reciterId: string;
+    error?: string | null;
     playlistLength?: number;
     currentIndex: number;
     togglePlay: () => void;
@@ -237,6 +238,17 @@ export default function QuranBottomControls({
                 </span>
                 <span className="text-[9px] font-bold text-muted-foreground/70 uppercase shrink-0">
                   {lang === "ar" ? "ص" : "P"}{currentPage}
+                </span>
+              </div>
+            )}
+
+            {/* Playback error feedback */}
+            {audio.error && (
+              <div role="alert" className="flex items-center justify-center gap-2 pt-0.5 px-2 text-[11px] text-destructive">
+                <span>
+                  {audio.error === "autoplay-blocked"
+                    ? (lang === "ar" ? "اضغط تشغيل لبدء التلاوة" : "Tap Play to start audio")
+                    : (lang === "ar" ? "تعذّر تشغيل التلاوة. تحقق من الاتصال أو أعد المحاولة." : "Audio unavailable. Check connection and tap Play to retry.")}
                 </span>
               </div>
             )}

@@ -1,5 +1,5 @@
-const CACHE_NAME = "golden-akhira-v6";
-const RUNTIME_CACHE = "golden-akhira-runtime-v4";
+const CACHE_NAME = "golden-akhira-v7";
+const RUNTIME_CACHE = "golden-akhira-runtime-v5";
 const AUDIO_CACHE_NAME = "ramadan-faith-audio-v1";
 const AZAN_CACHE_NAME = "golden-akhira-azan-v1";
 const BUILD_ASSETS = /* __BUILD_ASSETS__ */ [];
@@ -111,6 +111,28 @@ self.addEventListener("fetch", (event) => {
           if (response && response.status === 200) {
             const clone = response.clone();
             caches.open(RUNTIME_CACHE).then((cache) => cache.put(request, clone));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request))
+    );
+    return;
+  }
+
+  // Manifest & app icons: network first so updated branding/icons refresh cleanly, with offline cache fallback
+  if (
+    url.origin === location.origin &&
+    (url.pathname === "/manifest.json" ||
+      url.pathname.startsWith("/icon-") ||
+      url.pathname === "/apple-touch-icon.png" ||
+      url.pathname.startsWith("/favicon."))
+  ) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response && response.status === 200) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
           }
           return response;
         })

@@ -623,16 +623,45 @@ export default function QuranReaderPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* Online indicator */}
             <div className={cn("w-2 h-2 rounded-full", isOnline ? "bg-emerald-500" : "bg-destructive")} title={isOnline ? "Online" : "Offline"} />
 
             {browseMode === "pages" && (
               <button
                 type="button"
+                data-testid="quran-header-note-btn"
+                onClick={() => {
+                  const target = selectedAyah ?? (pageVerses[0]
+                    ? {
+                        surahId: pageVerses[0].surahId,
+                        ayah: pageVerses[0].ayah,
+                        surahName: pageVerses[0].surahName,
+                        transliteration: pageVerses[0].transliteration,
+                        text: pageVerses[0].text,
+                      }
+                    : null);
+                  if (!target) {
+                    setBrowseMode("bookmarks");
+                    return;
+                  }
+                  setSelectedAyah(target);
+                  openNoteEditor(target.surahId, target.ayah);
+                }}
+                aria-label={t.note || "Note"}
+                title={t.note || "Note"}
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-card border border-border flex items-center justify-center text-muted-foreground hover:text-primary transition-colors"
+              >
+                <StickyNote size={18} />
+              </button>
+            )}
+
+            {browseMode === "pages" && (
+              <button
+                type="button"
                 onClick={() => setShowSearch(!showSearch)}
                 aria-label={t.search || "Search"}
-                className="w-10 h-10 rounded-2xl bg-card border border-border flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-card border border-border flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
               >
                 <Search size={18} />
               </button>
@@ -643,7 +672,7 @@ export default function QuranReaderPage() {
                 type="button"
                 onClick={() => setBrowseMode("settings")}
                 aria-label={t.settings || "Settings"}
-                className="w-10 h-10 rounded-2xl bg-card border border-border flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-card border border-border flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
               >
                 <SettingsIcon size={18} />
               </button>
@@ -894,31 +923,9 @@ export default function QuranReaderPage() {
               </div>
             )}
 
-            {/* Single-page Madinah Mushaf (stretches to fill mobile viewport above audio bar) */}
-            <div className="max-w-2xl w-full mx-auto my-2 flex-1 flex flex-col min-w-0">
-              <MushafFrame
-                pageNumber={currentPage}
-                juzNumber={currentJuz}
-                surahName={currentSurahName}
-                className={cn("flex-1", nightMode && "night-mode")}
-              >
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key={currentPage}
-                    initial={{ opacity: 0, x: lang === "ar" ? -15 : 15 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: lang === "ar" ? 15 : -15 }}
-                    transition={{ duration: 0.25 }}
-                  >
-                    {renderMushafGroups(surahGroups)}
-                  </motion.div>
-                </AnimatePresence>
-              </MushafFrame>
-            </div>
-
-            {/* Selected Ayah quick action bar (preserves Bookmark, Note, Play without cluttering Mushaf lines) */}
+            {/* Selected Ayah quick action bar (above Mushaf so Play, Bookmark, Note are immediately visible on mobile) */}
             {selectedAyah && (
-              <div className="max-w-2xl mx-auto mt-3 px-4 py-2.5 rounded-2xl bg-card border border-border shadow-sm flex flex-wrap items-center justify-between gap-2">
+              <div className="max-w-2xl w-full mx-auto mb-2.5 px-3 sm:px-4 py-2 rounded-2xl bg-card border border-border shadow-sm flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-foreground">
                   {selectedAyah.surahName} · {t.ayah || "Ayah"} {selectedAyah.ayah}
                 </span>
@@ -982,6 +989,28 @@ export default function QuranReaderPage() {
                 </div>
               </div>
             )}
+
+            {/* Single-page Madinah Mushaf (stretches to fill mobile viewport above audio bar) */}
+            <div className="max-w-2xl w-full mx-auto my-2 flex-1 flex flex-col min-w-0">
+              <MushafFrame
+                pageNumber={currentPage}
+                juzNumber={currentJuz}
+                surahName={currentSurahName}
+                className={cn("flex-1", nightMode && "night-mode")}
+              >
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={currentPage}
+                    initial={{ opacity: 0, x: lang === "ar" ? -15 : 15 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: lang === "ar" ? 15 : -15 }}
+                    transition={{ duration: 0.25 }}
+                  >
+                    {renderMushafGroups(surahGroups)}
+                  </motion.div>
+                </AnimatePresence>
+              </MushafFrame>
+            </div>
 
             {/* Page navigation bar below mushaf */}
             <div className="flex items-center justify-between gap-2 mt-2.5 mb-1 px-0.5 min-w-0">
@@ -1401,9 +1430,7 @@ export default function QuranReaderPage() {
                 <h2 className="text-base font-bold text-foreground">{t.notes || "Notes"}</h2>
                 <span className="text-xs text-muted-foreground">({notes.length})</span>
               </div>
-              {!user ? (
-                <div className="card-elevated py-10 text-center text-sm text-muted-foreground">{t.loginToAccess || "Sign in to view notes"}</div>
-              ) : bookmarkNoteLoading ? (
+              {bookmarkNoteLoading ? (
                 <div className="card-elevated py-10 text-center"><div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto" /></div>
               ) : notes.length === 0 ? (
                 <div className="card-elevated py-10 text-center text-sm text-muted-foreground">{t.noNotes || "No notes yet."}</div>

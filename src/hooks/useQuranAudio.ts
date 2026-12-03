@@ -99,7 +99,6 @@ export function useQuranAudio(playlist: AudioAyah[], options?: UseQuranAudioOpti
 
   const reciter = useMemo(() => getReciterById(reciterId), [reciterId]);
   const currentAyah = currentIndex >= 0 ? playlist[currentIndex] ?? null : null;
-  const currentSrc = currentAyah ? getAyahAudioUrl(currentAyah.globalNumber, reciter.id) : "";
 
   const indexByKey = useMemo(() => {
     const map = new Map<string, number>();
@@ -154,6 +153,9 @@ export function useQuranAudio(playlist: AudioAyah[], options?: UseQuranAudioOpti
         pendingSeekRef.current = null;
       }
     };
+    const onCanPlay = () => {
+      setIsLoading(false);
+    };
     const onPlaying = () => {
       setIsLoading(false);
       setIsPlaying(true);
@@ -161,6 +163,7 @@ export function useQuranAudio(playlist: AudioAyah[], options?: UseQuranAudioOpti
     };
     const onPause = () => {
       setIsPlaying(false);
+      setIsLoading(false);
     };
     const onWaiting = () => {
       if (shouldPlayRef.current) setIsLoading(true);
@@ -179,6 +182,7 @@ export function useQuranAudio(playlist: AudioAyah[], options?: UseQuranAudioOpti
     audio.addEventListener("timeupdate", onTimeUpdate);
     audio.addEventListener("durationchange", onDurationChange);
     audio.addEventListener("loadedmetadata", onLoadedMetadata);
+    audio.addEventListener("canplay", onCanPlay);
     audio.addEventListener("playing", onPlaying);
     audio.addEventListener("pause", onPause);
     audio.addEventListener("waiting", onWaiting);
@@ -195,6 +199,7 @@ export function useQuranAudio(playlist: AudioAyah[], options?: UseQuranAudioOpti
       audio.removeEventListener("timeupdate", onTimeUpdate);
       audio.removeEventListener("durationchange", onDurationChange);
       audio.removeEventListener("loadedmetadata", onLoadedMetadata);
+      audio.removeEventListener("canplay", onCanPlay);
       audio.removeEventListener("playing", onPlaying);
       audio.removeEventListener("pause", onPause);
       audio.removeEventListener("waiting", onWaiting);
@@ -217,27 +222,13 @@ export function useQuranAudio(playlist: AudioAyah[], options?: UseQuranAudioOpti
 
     if (srcChanged) {
       currentSourceUrlRef.current = nextSrc;
-      let resolvedSrc = nextSrc;
-
-      if (typeof caches !== "undefined") {
-        try {
-          const cache = await caches.open(AUDIO_CACHE_NAME);
-          const cached = await cache.match(nextSrc);
-          if (cached) {
-            const blob = await cached.blob();
-            if (activeBlobUrlRef.current) {
-              URL.revokeObjectURL(activeBlobUrlRef.current);
-            }
-            const objectUrl = URL.createObjectURL(blob);
-            activeBlobUrlRef.current = objectUrl;
-            resolvedSrc = objectUrl;
-          }
-        } catch {
-          // Fall back to network / service worker URL
-        }
+      if (activeBlobUrlRef.current) {
+        URL.revokeObjectURL(activeBlobUrlRef.current);
+        activeBlobUrlRef.current = null;
       }
-
-      audio.src = resolvedSrc;
+      // Assign the canonical URL synchronously inside the user-gesture turn so
+      // Chrome/Android media activation is preserved and SW serves offline cache.
+      audio.src = nextSrc;
       audio.load();
       setCurrentTime(0);
       setDuration(0);
@@ -252,13 +243,40 @@ export function useQuranAudio(playlist: AudioAyah[], options?: UseQuranAudioOpti
     setIsLoading(true);
     try {
       await audio.play();
-    } catch {
+    } catch (err: unknown) {
+      const name = typeof err === "object" && err !== null && "name" in err ? String((err as { name?: unknown }).name) : "";
+      if (name === "AbortError") {
+        // Interrupted by a newer playAtIndex/seek/reciter call — do not surface as an error
+        return;
+      }
+
+      // Fallback to non-opaque CacheStorage blob only if SW didn't intercept
+      if (typeof caches !== "undefined") {
+        try {
+          const cache = await caches.open(AUDIO_CACHE_NAME);
+          const cached = await cache.match(nextSrc);
+          if (cached && cached.type !== "opaque") {
+            const blob = await cached.blob();
+            if (blob.size > 0) {
+              const objectUrl = URL.createObjectURL(blob);
+              activeBlobUrlRef.current = objectUrl;
+              audio.src = objectUrl;
+              audio.load();
+              await audio.play();
+              return;
+            }
+          }
+        } catch {
+          // Fall through to error handling
+        }
+      }
+
       setIsLoading(false);
       setIsPlaying(false);
       shouldPlayRef.current = false;
-      setError("playback-error");
+      setError(name === "NotAllowedError" ? "autoplay-blocked" : "playback-error");
     }
-  }, [currentSrc, playlist, reciter.id]);
+  }, [playlist, reciter.id]);
 
   const playAyah = useCallback((surahId: number, ayah: number, autoplay = true) => {
     const index = indexByKey.get(`${surahId}:${ayah}`);
@@ -345,25 +363,32 @@ export function useQuranAudio(playlist: AudioAyah[], options?: UseQuranAudioOpti
     if (!audio || !currentAyah) return;
 
     const wasPlaying = !audio.paused || shouldPlayRef.current;
-    const resumeTime = Number.isFinite(audio.currentTime) ? audio.currentTime : currentTime;
-    pendingSeekRef.current = resumeTime;
+    const resumeTime = Number.isFinite(audio.currentTime) && audio.currentTime > 0.25 ? audio.currentTime : 0;
+    pendingSeekRef.current = resumeTime > 0 ? resumeTime : null;
     setCurrentTime(resumeTime);
     setDuration(0);
 
     const nextSrc = getAyahAudioUrl(currentAyah.globalNumber, nextReciter.id);
-    if (audio.src === nextSrc) return;
+    if (currentSourceUrlRef.current === nextSrc && audio.src === nextSrc) return;
 
+    currentSourceUrlRef.current = nextSrc;
+    if (activeBlobUrlRef.current) {
+      URL.revokeObjectURL(activeBlobUrlRef.current);
+      activeBlobUrlRef.current = null;
+    }
     audio.src = nextSrc;
     audio.load();
     shouldPlayRef.current = wasPlaying;
 
     if (wasPlaying) {
       setIsLoading(true);
-      void audio.play().catch(() => {
+      void audio.play().catch((err: unknown) => {
+        const name = typeof err === "object" && err !== null && "name" in err ? String((err as { name?: unknown }).name) : "";
+        if (name === "AbortError") return;
         setIsLoading(false);
         setIsPlaying(false);
         shouldPlayRef.current = false;
-        setError("playback-error");
+        setError(name === "NotAllowedError" ? "autoplay-blocked" : "playback-error");
       });
     } else {
       setIsPlaying(false);

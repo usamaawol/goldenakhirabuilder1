@@ -1,4 +1,5 @@
 {
+  "id": "/",
   "name": "Golden Ahkira",
   "short_name": "Golden Ahkira",
   "description": "Track Quran reading, Azkar, prayer times, and daily worship on your path to Akhirah.",
@@ -12,17 +13,6 @@
   "lang": "en",
   "dir": "ltr",
   "icons": [
-    {
-      "src": "/favicon.ico",
-      "sizes": "64x64 48x48 32x32 16x16",
-      "type": "image/x-icon"
-    },
-    {
-      "src": "/favicon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any"
-    },
     {
       "src": "/icon-192.png",
       "sizes": "192x192",
@@ -40,6 +30,17 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/favicon.ico",
+      "sizes": "64x64 48x48 32x32 16x16",
+      "type": "image/x-icon"
     }
   ],
   "screenshots": [],
