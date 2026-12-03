@@ -1,3 +1,5 @@
+import { createRequire } from "node:module";
+
 export interface DocRefLike {
   path: string;
   collection(name: string): CollectionRefLike;
@@ -346,12 +348,10 @@ async function createFirebaseAdminClients(): Promise<{
   db: FirestoreLike;
 }> {
   const serviceAccount = parseServiceAccountJson(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
-  const appModName = "firebase-admin/app";
-  const authModName = "firebase-admin/auth";
-  const firestoreModName = "firebase-admin/firestore";
-  const { cert, getApp, getApps, initializeApp } = await import(/* @vite-ignore */ appModName);
-  const { getAuth } = await import(/* @vite-ignore */ authModName);
-  const { getFirestore } = await import(/* @vite-ignore */ firestoreModName);
+  const require = createRequire(import.meta.url);
+  const { cert, getApp, getApps, initializeApp } = require("firebase-admin/app");
+  const { getAuth } = require("firebase-admin/auth");
+  const { getFirestore } = require("firebase-admin/firestore");
 
   const app = getApps().length
     ? getApp()
