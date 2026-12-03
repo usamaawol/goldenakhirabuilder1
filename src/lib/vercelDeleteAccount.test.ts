@@ -323,9 +323,16 @@ describe("Vercel /api/delete-account handler", () => {
     expect(getAdminClients).not.toHaveBeenCalled();
   });
 
-  it("validates FIREBASE_SERVICE_ACCOUNT_JSON without leaking secret contents", () => {
+  it("validates FIREBASE_SERVICE_ACCOUNT_JSON across multiline, BOM, and escaped formats without leaking secrets", () => {
     expect(() => parseServiceAccountJson(undefined)).toThrow("SERVER_CONFIG_MISSING");
-    expect(() => parseServiceAccountJson("{bad")).toThrow("SERVER_CONFIG_INVALID_JSON");
+    expect(() => parseServiceAccountJson("{bad-secret-value")).toThrow(/SERVER_CONFIG_INVALID_JSON/);
+    try {
+      parseServiceAccountJson("{bad-secret-value");
+    } catch (e) {
+      expect(String(e)).not.toContain("bad-secret-value");
+    }
+
+    // Standard JSON
     const parsed = parseServiceAccountJson(
       JSON.stringify({
         project_id: "faithapp-e701c",
@@ -334,5 +341,15 @@ describe("Vercel /api/delete-account handler", () => {
       }),
     );
     expect(parsed.private_key).toBe("line1\nline2");
+
+    // Pretty-printed JSON with BOM and literal newline inside private_key
+    const multilineRaw = `\uFEFF{\n  "project_id": "faithapp-e701c",\n  "client_email": "svc@faithapp-e701c.iam.gserviceaccount.com",\n  "private_key": "line1\nline2"\n}`;
+    const parsedMultiline = parseServiceAccountJson(multilineRaw);
+    expect(parsedMultiline.private_key).toBe("line1\nline2");
+
+    // Double-escaped JSON
+    const doubleEscaped = `{\\"project_id\\":\\"faithapp-e701c\\",\\"client_email\\":\\"svc@faithapp-e701c.iam.gserviceaccount.com\\",\\"private_key\\":\\"line1\\\\nline2\\"}`;
+    const parsedEscaped = parseServiceAccountJson(doubleEscaped);
+    expect(parsedEscaped.private_key).toBe("line1\nline2");
   });
 });

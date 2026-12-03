@@ -131,38 +131,116 @@ function getHeaderValue(
   return direct;
 }
 
+function escapeNewlinesInsideJsonStrings(input: string): string {
+  let out = "";
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    if (escaped) {
+      out += ch;
+      escaped = false;
+      continue;
+    }
+    if (ch === "\\" && inString) {
+      out += ch;
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      out += ch;
+      continue;
+    }
+    if (inString && ch === "\r") {
+      continue;
+    }
+    if (inString && ch === "\n") {
+      out += "\\n";
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function tryParseJsonCandidate(candidate: string): { ok: true; value: unknown } | { ok: false; error: unknown } {
+  try {
+    return { ok: true, value: JSON.parse(candidate) };
+  } catch (err) {
+    return { ok: false, error: err };
+  }
+}
+
+function formatSafeParseDiagnostics(rawJson: string, candidate: string, err: unknown): string {
+  const rawMsg = err instanceof Error ? err.message : "unknown";
+  // Strip any quoted token/snippet from V8 SyntaxError messages so no secret characters ever appear in logs
+  const sanitizedMsg = rawMsg
+    .replace(/,\s*"[^"]*"\s*is not valid JSON/gi, "")
+    .replace(/'[^']*'/g, "<token>")
+    .replace(/"[^"]*"/g, "<snippet>");
+  const posMatch = rawMsg.match(/position\s+(\d+)/i);
+  const lineColMatch = rawMsg.match(/line\s+(\d+)\s+column\s+(\d+)/i);
+  const posInfo = posMatch ? `pos=${posMatch[1]}` : "pos=?";
+  const lcInfo = lineColMatch ? `line=${lineColMatch[1]},col=${lineColMatch[2]}` : "line=?,col=?";
+  const hasBom = rawJson.charCodeAt(0) === 0xfeff;
+  const firstCode = candidate.length > 0 ? candidate.charCodeAt(0) : -1;
+  const lastCode = candidate.length > 0 ? candidate.charCodeAt(candidate.length - 1) : -1;
+  return `SERVER_CONFIG_INVALID_JSON(${sanitizedMsg};${posInfo};${lcInfo};len=${candidate.length};first=${firstCode};last=${lastCode};bom=${hasBom})`;
+}
+
 export function parseServiceAccountJson(rawJson: string | undefined): ServiceAccountConfig {
   if (!rawJson || !rawJson.trim()) {
     throw new Error("SERVER_CONFIG_MISSING");
   }
-  let candidate = rawJson.trim();
+  let candidate = rawJson.replace(/^\uFEFF/, "").trim();
   if (
     (candidate.startsWith("'") && candidate.endsWith("'")) ||
     (candidate.startsWith('"') && candidate.endsWith('"'))
   ) {
     const unwrapped = candidate.slice(1, -1).trim();
-    if (unwrapped.startsWith("{")) {
+    if (unwrapped.startsWith("{") || unwrapped.startsWith("{\\")) {
       candidate = unwrapped;
     }
   }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(candidate);
-  } catch {
-    // Handle multiline PEM private keys pasted with literal newlines inside JSON string
+
+  let result = tryParseJsonCandidate(candidate);
+  if (!result.ok) {
+    // 1. Escape literal newlines only inside JSON string literals (preserves outer JSON formatting)
+    const fixedStrings = escapeNewlinesInsideJsonStrings(candidate);
+    result = tryParseJsonCandidate(fixedStrings);
+  }
+  if (!result.ok && candidate.includes('\\"')) {
+    // 2. Handle double-escaped JSON strings (e.g. {\"type\":\"service_account\",...})
+    const unescaped = candidate.replace(/\\"/g, '"').replace(/\\\\n/g, "\\n");
+    result = tryParseJsonCandidate(escapeNewlinesInsideJsonStrings(unescaped));
+  }
+  if (!result.ok && !candidate.startsWith("{") && /^[A-Za-z0-9+/=\r\n]+$/.test(candidate)) {
+    // 3. Handle base64-encoded service account JSON
     try {
-      const escapedNewlines = candidate.replace(/\r?\n/g, "\\n");
-      parsed = JSON.parse(escapedNewlines);
+      const decoded = Buffer.from(candidate.replace(/[\r\n]/g, ""), "base64").toString("utf8").trim();
+      if (decoded.startsWith("{")) {
+        result = tryParseJsonCandidate(escapeNewlinesInsideJsonStrings(decoded));
+      }
     } catch {
-      throw new Error("SERVER_CONFIG_INVALID_JSON");
+      // Fall through to safe diagnostics error
     }
   }
+
+  if (result.ok === false) {
+    throw new Error(formatSafeParseDiagnostics(rawJson, candidate, (result as { error?: unknown }).error));
+  }
+
+  const parsed = result.value;
   if (typeof parsed !== "object" || parsed === null) {
     throw new Error("SERVER_CONFIG_INVALID_OBJECT");
   }
   const obj = parsed as Partial<ServiceAccountConfig>;
   if (typeof obj.project_id !== "string" || !obj.project_id) {
     throw new Error("SERVER_CONFIG_MISSING_PROJECT_ID");
+  }
+  if (obj.project_id !== "faithapp-e701c") {
+    throw new Error("SERVER_CONFIG_WRONG_PROJECT");
   }
   if (typeof obj.client_email !== "string" || !obj.client_email) {
     throw new Error("SERVER_CONFIG_MISSING_CLIENT_EMAIL");
