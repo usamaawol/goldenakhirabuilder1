@@ -1,4 +1,5 @@
-import { Bell, Moon, Sun, Star, Heart, Calendar, Target, Search, Download } from "lucide-react";
+import { Bell, Moon, Sun, Star, Heart, Calendar, Target, Search, Download, Compass } from "lucide-react";
+import { triggerAppTour } from "@/lib/onboarding";
 import PrayerTimesDisplay from "@/components/PrayerTimesDisplay";
 import QuickActions from "@/components/QuickActions";
 import AnnouncementsPanel from "@/components/AnnouncementsPanel";
@@ -51,11 +52,22 @@ export default function HomePage() {
                 {displayName}
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
+                data-tour="tour-btn"
+                onClick={triggerAppTour}
+                className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/15 dark:bg-muted backdrop-blur-md flex items-center justify-center hover:bg-white/25 transition-colors"
+                aria-label={tr(lang, { en: "App Tour", ar: "جولة التطبيق", om: "Daawwannaa Appii", am: "የመተግበሪያ ጉብኝት" })}
+                title={tr(lang, { en: "App Tour", ar: "جولة التطبيق", om: "Daawwannaa Appii", am: "የመተግበሪያ ጉብኝት" })}
+              >
+                <Compass size={20} className="text-gold-premium" />
+              </button>
+              <button
+                type="button"
+                data-tour="theme-btn"
                 onClick={toggleTheme}
-                className="w-11 h-11 rounded-full bg-white/15 dark:bg-muted backdrop-blur-md flex items-center justify-center hover:bg-white/25 transition-colors"
+                className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/15 dark:bg-muted backdrop-blur-md flex items-center justify-center hover:bg-white/25 transition-colors"
                 aria-label={
                   theme === "dark"
                     ? (lang === "ar" ? "التبديل إلى الوضع النهاري" : "Switch to light mode")

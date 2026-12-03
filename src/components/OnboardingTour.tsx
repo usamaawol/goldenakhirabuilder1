@@ -13,6 +13,7 @@ import { useAzan } from '@/contexts/azanContext';
 import { useLang } from '@/contexts/langContext';
 import { useNotifications } from '@/contexts/notificationContext';
 import { Button } from '@/components/ui/button';
+import { tr } from '@/lib/i18n';
 import {
   hasCompletedOnboarding,
   markOnboardingCompleted,
@@ -46,7 +47,7 @@ export default function OnboardingTour() {
   const navigate = useNavigate();
   const { lang, dir } = useLang();
   const { permission, supported: notifSupported, requestPermission } = useNotifications();
-  const { unlockAudio } = useAzan();
+  const { unlockAudio, updateSettings } = useAzan();
 
   const [phase, setPhase] = useState<Phase>('closed');
   const [locationStatus, setLocationStatus] = useState<LocationStatus>('idle');
@@ -76,16 +77,25 @@ export default function OnboardingTour() {
     }
   }, []);
 
-  // Show first-visit onboarding on Home route
+  // Show first-visit onboarding on any non-admin route, and prompt on PWA install
   useEffect(() => {
     if (isAdminRoute) return;
-    if (pathname === '/' && !hasCompletedOnboarding()) {
+    if (!hasCompletedOnboarding()) {
       const timer = window.setTimeout(() => {
         setPhase('permissions');
       }, 350);
       return () => window.clearTimeout(timer);
     }
   }, [pathname, isAdminRoute]);
+
+  useEffect(() => {
+    if (isAdminRoute) return;
+    const onAppInstalled = () => {
+      setPhase('permissions');
+    };
+    window.addEventListener('appinstalled', onAppInstalled);
+    return () => window.removeEventListener('appinstalled', onAppInstalled);
+  }, [isAdminRoute]);
 
   // Allow replaying the tour from anywhere via custom event
   useEffect(() => {
@@ -145,6 +155,15 @@ export default function OnboardingTour() {
     setPhase('tour');
   }, [closeAndComplete]);
 
+  const enableAzanAndUnlock = useCallback(async () => {
+    updateSettings?.((prev) => ({
+      ...prev,
+      azanEnabled: true,
+      notificationsEnabled: true,
+    }));
+    await unlockAudio();
+  }, [unlockAudio, updateSettings]);
+
   const handleAllowAndStartTour = async () => {
     setRequestingAll(true);
     try {
@@ -154,10 +173,15 @@ export default function OnboardingTour() {
       if (notifSupported && permission === 'default' && !notifJustThisTime) {
         await requestPermission();
       }
-      await unlockAudio();
+      await enableAzanAndUnlock();
     } finally {
       setRequestingAll(false);
-      startTour();
+      if (pathname !== '/') {
+        navigate('/');
+        window.setTimeout(startTour, 250);
+      } else {
+        startTour();
+      }
     }
   };
 
@@ -341,7 +365,7 @@ export default function OnboardingTour() {
                     disabled={!notifSupported || permission === 'denied'}
                     onClick={() => {
                       void requestPermission();
-                      void unlockAudio();
+                      void enableAzanAndUnlock();
                     }}
                     className="shrink-0 rounded-xl"
                   >
@@ -433,10 +457,20 @@ export default function OnboardingTour() {
           </div>
 
           <h3 className="text-sm font-bold text-foreground mb-1">
-            {isAr ? currentStep.titleAr : currentStep.titleEn}
+            {tr(lang, {
+              en: currentStep.titleEn,
+              ar: currentStep.titleAr,
+              om: currentStep.titleOm,
+              am: currentStep.titleAm,
+            })}
           </h3>
           <p className="text-xs text-muted-foreground leading-relaxed mb-4">
-            {isAr ? currentStep.descAr : currentStep.descEn}
+            {tr(lang, {
+              en: currentStep.descEn,
+              ar: currentStep.descAr,
+              om: currentStep.descOm,
+              am: currentStep.descAm,
+            })}
           </p>
 
           <div className="flex items-center justify-between gap-2">
