@@ -135,28 +135,45 @@ export function parseServiceAccountJson(rawJson: string | undefined): ServiceAcc
   if (!rawJson || !rawJson.trim()) {
     throw new Error("SERVER_CONFIG_MISSING");
   }
+  let candidate = rawJson.trim();
+  if (
+    (candidate.startsWith("'") && candidate.endsWith("'")) ||
+    (candidate.startsWith('"') && candidate.endsWith('"'))
+  ) {
+    const unwrapped = candidate.slice(1, -1).trim();
+    if (unwrapped.startsWith("{")) {
+      candidate = unwrapped;
+    }
+  }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(rawJson);
+    parsed = JSON.parse(candidate);
   } catch {
-    throw new Error("SERVER_CONFIG_INVALID");
+    // Handle multiline PEM private keys pasted with literal newlines inside JSON string
+    try {
+      const escapedNewlines = candidate.replace(/\r?\n/g, "\\n");
+      parsed = JSON.parse(escapedNewlines);
+    } catch {
+      throw new Error("SERVER_CONFIG_INVALID_JSON");
+    }
   }
-  if (
-    typeof parsed !== "object" ||
-    parsed === null ||
-    typeof (parsed as Partial<ServiceAccountConfig>).project_id !== "string" ||
-    typeof (parsed as Partial<ServiceAccountConfig>).client_email !== "string" ||
-    typeof (parsed as Partial<ServiceAccountConfig>).private_key !== "string"
-  ) {
-    throw new Error("SERVER_CONFIG_INVALID");
+  if (typeof parsed !== "object" || parsed === null) {
+    throw new Error("SERVER_CONFIG_INVALID_OBJECT");
   }
-  const config = parsed as ServiceAccountConfig;
-  if (!config.project_id || !config.client_email || !config.private_key) {
-    throw new Error("SERVER_CONFIG_INVALID");
+  const obj = parsed as Partial<ServiceAccountConfig>;
+  if (typeof obj.project_id !== "string" || !obj.project_id) {
+    throw new Error("SERVER_CONFIG_MISSING_PROJECT_ID");
+  }
+  if (typeof obj.client_email !== "string" || !obj.client_email) {
+    throw new Error("SERVER_CONFIG_MISSING_CLIENT_EMAIL");
+  }
+  if (typeof obj.private_key !== "string" || !obj.private_key) {
+    throw new Error("SERVER_CONFIG_MISSING_PRIVATE_KEY");
   }
   return {
-    ...config,
-    private_key: config.private_key.replace(/\\n/g, "\n"),
+    project_id: obj.project_id,
+    client_email: obj.client_email,
+    private_key: obj.private_key.replace(/\\n/g, "\n"),
   };
 }
 
@@ -409,6 +426,15 @@ export async function handleVercelDeleteAccount(
     return;
   }
 
+  const authHeader = getHeaderValue(req.headers, "authorization");
+  if (!authHeader || !authHeader.startsWith("Bearer ") || !authHeader.slice("Bearer ".length).trim()) {
+    deps.logError?.("Unauthorized account deletion attempt", {
+      reason: "missing-bearer-token",
+    });
+    res.status(401).json({ ok: false, error: "Unauthorized" });
+    return;
+  }
+
   let clients: { auth: AuthLike; db: FirestoreLike };
   try {
     clients = await deps.getAdminClients();
@@ -425,7 +451,6 @@ export async function handleVercelDeleteAccount(
 
   let uid: string;
   try {
-    const authHeader = getHeaderValue(req.headers, "authorization");
     uid = await resolveAuthenticatedUid(clients.auth, authHeader);
   } catch (err) {
     deps.logError?.("Unauthorized account deletion attempt", {

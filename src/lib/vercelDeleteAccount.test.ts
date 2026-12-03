@@ -308,9 +308,24 @@ describe("Vercel /api/delete-account handler", () => {
     expect(recOk.jsonBody).toMatchObject({ ok: true, uid: "uid-1", authDeleted: true });
   });
 
+  it("returns 401 when Authorization header is missing before initializing Admin SDK", async () => {
+    const rec = createResponseRecorder();
+    const getAdminClients = vi.fn().mockRejectedValue(new Error("SERVER_CONFIG_MISSING"));
+
+    await handleVercelDeleteAccount(
+      { method: "POST", headers: { origin: PRODUCTION_ORIGIN } },
+      rec.res,
+      { getAdminClients, env: { VERCEL_ENV: "production" }, logError: vi.fn() },
+    );
+
+    expect(rec.statusCode).toBe(401);
+    expect(rec.jsonBody).toEqual({ ok: false, error: "Unauthorized" });
+    expect(getAdminClients).not.toHaveBeenCalled();
+  });
+
   it("validates FIREBASE_SERVICE_ACCOUNT_JSON without leaking secret contents", () => {
     expect(() => parseServiceAccountJson(undefined)).toThrow("SERVER_CONFIG_MISSING");
-    expect(() => parseServiceAccountJson("{bad")).toThrow("SERVER_CONFIG_INVALID");
+    expect(() => parseServiceAccountJson("{bad")).toThrow("SERVER_CONFIG_INVALID_JSON");
     const parsed = parseServiceAccountJson(
       JSON.stringify({
         project_id: "faithapp-e701c",
