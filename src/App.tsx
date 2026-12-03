@@ -14,6 +14,7 @@ import AdminGate from "@/components/AdminGate";
 import AdminLayout from "@/components/AdminLayout";
 import AzanPlayerBanner from "@/components/AzanPlayerBanner";
 import OnboardingTour from "@/components/OnboardingTour";
+import PwaInstallPrompt from "@/components/PwaInstallPrompt";
 import BottomNav from "@/components/BottomNav";
 import DesktopSidebar from "@/components/DesktopSidebar";
 import RouteAnalyticsTracker from "@/components/RouteAnalyticsTracker";
@@ -106,6 +107,7 @@ function AppRoutes() {
         <OfflineSasSyncRunner />
         <AzanPlayerBanner />
         <OnboardingTour />
+        <PwaInstallPrompt />
         <Suspense fallback={<PageLoader />}>
           <Routes>
             <Route path="/" element={<Index />} />
