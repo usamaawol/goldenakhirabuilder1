@@ -1,0 +1,41 @@
+{
+  "host": "goldenakhirabuilder1.vercel.app",
+  "name": "Golden Ahkira",
+  "launcherName": "GoldenAhkira",
+  "display": "standalone",
+  "themeColor": "#0A362B",
+  "navigationColor": "#0A362B",
+  "navigationColorDark": "#0A362B",
+  "navigationDividerColor": "#0A362B",
+  "navigationDividerColorDark": "#0A362B",
+  "backgroundColor": "#0A362B",
+  "enableNotifications": true,
+  "startUrl": "/",
+  "iconUrl": "https://goldenakhirabuilder1.vercel.app/icon-512.png",
+  "maskableIconUrl": "https://goldenakhirabuilder1.vercel.app/icon-maskable-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "appVersionCode": 1,
+  "appVersionName": "1.0.0",
+  "minSdkVersion": 24,
+  "shortcuts": [
+    {
+      "name": "Azkar",
+      "shortName": "Azkar",
+      "url": "https://goldenakhirabuilder1.vercel.app/azkar",
+      "chosenIconUrl": "https://goldenakhirabuilder1.vercel.app/icon-192.png"
+    },
+    {
+      "name": "Quran",
+      "shortName": "Quran",
+      "url": "https://goldenakhirabuilder1.vercel.app/quran",
+      "chosenIconUrl": "https://goldenakhirabuilder1.vercel.app/icon-192.png"
+    }
+  ],
+  "fallbackType": "customtabs",
+  "features": {},
+  "orientation": "portrait-primary",
+  "enableSiteSettingsShortcut": "true",
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "webManifestUrl": "https://goldenakhirabuilder1.vercel.app/manifest.json"
+}

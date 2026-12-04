@@ -24,3 +24,13 @@ dist-ssr
 *.sw?
 .vercel
 .env*
+
+# Android signing credentials and build artifacts
+*.keystore
+*.jks
+android-keystore
+keystore.properties
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties

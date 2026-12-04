@@ -1,0 +1,60 @@
+{
+  "packageId": "io.github.usamaawol.goldenakhira",
+  "host": "goldenakhirabuilder1.vercel.app",
+  "name": "Golden Ahkira",
+  "launcherName": "GoldenAhkira",
+  "display": "standalone",
+  "themeColor": "#0A362B",
+  "themeColorDark": "#000000",
+  "navigationColor": "#000000",
+  "navigationColorDark": "#000000",
+  "navigationDividerColor": "#000000",
+  "navigationDividerColorDark": "#000000",
+  "backgroundColor": "#0A362B",
+  "enableNotifications": true,
+  "startUrl": "/",
+  "iconUrl": "https://goldenakhirabuilder1.vercel.app/icon-512.png",
+  "maskableIconUrl": "https://goldenakhirabuilder1.vercel.app/icon-maskable-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "/home/usama/Downloads/goldenakhirabuilder1-main/android/android.keystore",
+    "alias": "android"
+  },
+  "appVersionName": "1",
+  "appVersionCode": 1,
+  "shortcuts": [
+    {
+      "name": "Azkar",
+      "shortName": "Azkar",
+      "url": "https://goldenakhirabuilder1.vercel.app/azkar",
+      "chosenIconUrl": "https://goldenakhirabuilder1.vercel.app/icon-192.png"
+    },
+    {
+      "name": "Quran",
+      "shortName": "Quran",
+      "url": "https://goldenakhirabuilder1.vercel.app/quran",
+      "chosenIconUrl": "https://goldenakhirabuilder1.vercel.app/icon-192.png"
+    }
+  ],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://goldenakhirabuilder1.vercel.app/manifest.json",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://goldenakhirabuilder1.vercel.app/",
+  "minSdkVersion": 24,
+  "orientation": "portrait-primary",
+  "fingerprints": [],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "protocolHandlers": [],
+  "fileHandlers": [],
+  "launchHandlerClientMode": "",
+  "displayOverride": [],
+  "appVersion": "1"
+}
