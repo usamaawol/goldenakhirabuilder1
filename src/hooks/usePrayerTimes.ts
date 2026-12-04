@@ -100,12 +100,13 @@ export function usePrayerTimes(options: { autoFetchLocation?: boolean } = {}) {
       setLocationPermission('unsupported');
       return;
     }
+    setIsLoading(true);
     setError(null);
     try {
       const position = await new Promise<GeolocationPosition>((resolve, reject) => {
         navigator.geolocation.getCurrentPosition(resolve, reject, {
           enableHighAccuracy: false,
-          timeout: 5000,
+          timeout: 15000,
           maximumAge: 300000,
         });
       });
@@ -115,9 +116,19 @@ export function usePrayerTimes(options: { autoFetchLocation?: boolean } = {}) {
         lat: position.coords.latitude,
         lng: position.coords.longitude,
       });
-    } catch {
-      setLocationPermission('denied');
-      setError('Location access denied. Please allow location or select your city.');
+    } catch (err: unknown) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? Number((err as { code?: unknown }).code)
+          : 0;
+      if (code === 1) {
+        setLocationPermission('denied');
+        setError('Location access denied. Please allow location or select your city.');
+      } else if (code === 3) {
+        setError('GPS timed out. Using your saved or selected city.');
+      } else {
+        setError('GPS unavailable. Using your saved or selected city.');
+      }
     } finally {
       setIsLoading(false);
     }

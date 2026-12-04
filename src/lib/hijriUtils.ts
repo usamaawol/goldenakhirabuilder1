@@ -24,7 +24,6 @@ export const ISLAMIC_EVENTS: IslamicEvent[] = [
   { day: 17, month: 9, name: 'Battle of Badr', nameAr: 'غزوة بدر' },
   { day: 27, month: 9, name: 'Laylat al-Qadr', nameAr: 'ليلة القدر' },
   { day: 1, month: 10, name: 'Eid al-Fitr', nameAr: 'عيد الفطر' },
-  { day: 8, month: 12, name: 'Day of Tarwiyah', nameAr: 'يوم التروية' },
   { day: 9, month: 12, name: 'Day of Arafah', nameAr: 'يوم عرفة' },
   { day: 10, month: 12, name: 'Eid al-Adha', nameAr: 'عيد الأضحى' },
 ];
@@ -45,52 +44,51 @@ export const HIJRI_MONTH_NAMES = [
 ];
 
 /**
- * Converts a Gregorian Date to Hijri Date using the Umm al-Qura calendar logic
- * implemented via Intl.DateTimeFormat for reliability.
+ * Converts a Gregorian Date to Hijri Date using the official Saudi Umm al-Qura calendar
+ * (`islamic-umalqura`) via Intl.DateTimeFormat for offline reliability.
  */
 export function getHijriDate(date: Date, adjustment: number = 0): HijriDate {
-  const adjustedDate = new Date(date);
-  adjustedDate.setDate(adjustedDate.getDate() + adjustment);
+  const adjustedDate = new Date(date.getFullYear(), date.getMonth(), date.getDate() + adjustment, 12, 0, 0, 0);
 
-  const formatter = new Intl.DateTimeFormat('en-u-ca-islamic-uma', {
+  const formatter = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', {
     day: 'numeric',
     month: 'numeric',
     year: 'numeric',
   });
 
   const parts = formatter.formatToParts(adjustedDate);
-  const day = parseInt(parts.find(p => p.type === 'day')?.value || '1');
-  const month = parseInt(parts.find(p => p.type === 'month')?.value || '1');
-  const year = parseInt(parts.find(p => p.type === 'year')?.value || '1446');
+  const day = parseInt(parts.find(p => p.type === 'day')?.value || '1', 10);
+  const month = parseInt(parts.find(p => p.type === 'month')?.value || '1', 10);
+  const year = parseInt(parts.find(p => p.type === 'year')?.value || '1448', 10);
+  const safeMonth = Math.min(12, Math.max(1, month));
 
   return {
     day,
-    month,
-    monthName: HIJRI_MONTH_NAMES[month - 1].en,
-    monthNameAr: HIJRI_MONTH_NAMES[month - 1].ar,
+    month: safeMonth,
+    monthName: HIJRI_MONTH_NAMES[safeMonth - 1].en,
+    monthNameAr: HIJRI_MONTH_NAMES[safeMonth - 1].ar,
     year,
   };
 }
 
 /**
- * Returns the Gregorian date for the start of a specific Hijri month and year.
- * This is an approximation used for calendar rendering.
+ * Returns the Gregorian date for a specific Saudi Umm al-Qura Hijri date.
  */
 export function getGregorianFromHijri(hDay: number, hMonth: number, hYear: number): Date {
-  // We use an iterative approach to find the Gregorian date that matches the target Hijri date
-  // Start with an approximation: 1446 AH is roughly 2024 CE
-  const gDate = new Date((hYear - 1446) * 354.36 * 86400000 + new Date(2024, 6, 7).getTime());
-  
-  // Refine the date
+  // Approximate Gregorian date anchored to 1 Muharram 1446 AH = 2024-07-07 (local noon)
+  const approxDays = Math.round((hYear - 1446) * 354.36667 + (hMonth - 1) * 29.53059 + (hDay - 1));
+  const gDate = new Date(2024, 6, 7 + approxDays, 12, 0, 0, 0);
+
   for (let i = 0; i < 60; i++) {
     const h = getHijriDate(gDate);
     if (h.year === hYear && h.month === hMonth && h.day === hDay) return gDate;
-    
-    // Adjust gDate based on the difference
-    const diff = (hYear - h.year) * 354 + (hMonth - h.month) * 29.5 + (hDay - h.day);
-    gDate.setDate(gDate.getDate() + Math.round(diff));
+
+    const diff = (hYear - h.year) * 354.36667 + (hMonth - h.month) * 29.53059 + (hDay - h.day);
+    const step = diff === 0 ? 0 : diff > 0 ? Math.max(1, Math.round(diff)) : Math.min(-1, Math.round(diff));
+    if (step === 0) break;
+    gDate.setDate(gDate.getDate() + step);
   }
-  
+
   return gDate;
 }
 

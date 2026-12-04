@@ -56,12 +56,12 @@ const HijriCalendarPage: React.FC = () => {
         <div className="card-elevated">
           <h4 className="text-foreground font-bold mb-2 flex items-center gap-2 text-sm">
             <Info className="w-4 h-4 text-gold-premium" />
-            {lang === 'ar' ? 'حول التقويم الهجري' : 'About the Hijri Calendar'}
+            {lang === 'ar' ? 'تقويم أم القرى (المملكة العربية السعودية)' : 'Saudi Umm al-Qura Calendar'}
           </h4>
           <p className="text-xs text-muted-foreground leading-relaxed">
-            {lang === 'ar' 
-              ? 'يعتمد التقويم الهجري على الدورة القمرية. نظراً لأن رؤية الهلال قد تختلف من مكان لآخر، فقد تختلف التواريخ المعروضة هنا عن الإعلانات المحلية الرسمية.'
-              : 'The Hijri calendar is based on the lunar cycle. Since the sighting of the new moon can vary by location, the dates displayed here may differ from official local announcements.'}
+            {lang === 'ar'
+              ? 'يعتمد هذا التقويم حصرياً على تقويم أم القرى الرسمي في المملكة العربية السعودية ويعمل دون اتصال بالإنترنت.'
+              : 'Dates are calculated exclusively using the official Saudi Umm al-Qura Hijri calendar and work offline.'}
           </p>
         </div>
       </div>

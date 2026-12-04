@@ -84,6 +84,11 @@ export function useQuranAudio(playlist: AudioAyah[], options?: UseQuranAudioOpti
   const pendingSeekRef = useRef<number | null>(null);
   const currentSourceUrlRef = useRef<string>("");
   const activeBlobUrlRef = useRef<string | null>(null);
+  const playRequestIdRef = useRef(0);
+  const retryCountRef = useRef(0);
+  const retryTimerRef = useRef<number | null>(null);
+  const prefetchAudioRef = useRef<HTMLAudioElement | null>(null);
+  const nextAyahUrlRef = useRef<string | null>(null);
   const [reciterId, setReciterIdState] = useState<string>(() => {
     if (typeof window === "undefined") return DEFAULT_RECITER_ID;
     const saved = localStorage.getItem(RECITER_STORAGE_KEY);
@@ -157,9 +162,24 @@ export function useQuranAudio(playlist: AudioAyah[], options?: UseQuranAudioOpti
       setIsLoading(false);
     };
     const onPlaying = () => {
+      retryCountRef.current = 0;
       setIsLoading(false);
       setIsPlaying(true);
       setError(null);
+      if (nextAyahUrlRef.current && (typeof navigator === "undefined" || navigator.onLine)) {
+        try {
+          if (!prefetchAudioRef.current) {
+            prefetchAudioRef.current = new Audio();
+            prefetchAudioRef.current.preload = "auto";
+          }
+          if (prefetchAudioRef.current.src !== nextAyahUrlRef.current) {
+            prefetchAudioRef.current.src = nextAyahUrlRef.current;
+            prefetchAudioRef.current.load();
+          }
+        } catch {
+          // Ignore prefetch errors
+        }
+      }
     };
     const onPause = () => {
       setIsPlaying(false);
@@ -173,6 +193,30 @@ export function useQuranAudio(playlist: AudioAyah[], options?: UseQuranAudioOpti
       setCurrentTime(0);
     };
     const onError = () => {
+      const canRetry =
+        shouldPlayRef.current &&
+        retryCountRef.current < 2 &&
+        (typeof navigator === "undefined" || navigator.onLine) &&
+        Boolean(currentSourceUrlRef.current);
+      if (canRetry) {
+        const attempt = retryCountRef.current + 1;
+        retryCountRef.current = attempt;
+        const reqId = playRequestIdRef.current;
+        if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
+        setIsLoading(true);
+        retryTimerRef.current = window.setTimeout(() => {
+          if (reqId !== playRequestIdRef.current || !shouldPlayRef.current) return;
+          audio.load();
+          void audio.play().catch(() => {
+            if (reqId !== playRequestIdRef.current) return;
+            setIsLoading(false);
+            setIsPlaying(false);
+            shouldPlayRef.current = false;
+            setError("playback-error");
+          });
+        }, 700 * attempt);
+        return;
+      }
       setIsLoading(false);
       setIsPlaying(false);
       shouldPlayRef.current = false;
@@ -190,6 +234,14 @@ export function useQuranAudio(playlist: AudioAyah[], options?: UseQuranAudioOpti
     audio.addEventListener("error", onError);
 
     return () => {
+      if (retryTimerRef.current !== null) {
+        window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+      if (prefetchAudioRef.current) {
+        prefetchAudioRef.current.src = "";
+        prefetchAudioRef.current = null;
+      }
       audio.pause();
       audio.src = "";
       if (activeBlobUrlRef.current) {
@@ -213,8 +265,17 @@ export function useQuranAudio(playlist: AudioAyah[], options?: UseQuranAudioOpti
     const audio = audioRef.current;
     if (!audio || index < 0 || index >= playlist.length) return;
 
+    const reqId = ++playRequestIdRef.current;
+    retryCountRef.current = 0;
+    if (retryTimerRef.current !== null) {
+      window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+
     const ayah = playlist[index];
     const nextSrc = getAyahAudioUrl(ayah.globalNumber, reciter.id);
+    const nextItem = playlist[index + 1];
+    nextAyahUrlRef.current = nextItem ? getAyahAudioUrl(nextItem.globalNumber, reciter.id) : null;
     const srcChanged = currentSourceUrlRef.current !== nextSrc;
 
     setCurrentIndex(index);
@@ -226,9 +287,32 @@ export function useQuranAudio(playlist: AudioAyah[], options?: UseQuranAudioOpti
         URL.revokeObjectURL(activeBlobUrlRef.current);
         activeBlobUrlRef.current = null;
       }
-      // Assign the canonical URL synchronously inside the user-gesture turn so
-      // Chrome/Android media activation is preserved and SW serves offline cache.
-      audio.src = nextSrc;
+
+      // Check local offline CacheStorage first for instant zero-network startup when downloaded.
+      let assignedCachedBlob = false;
+      if (typeof caches !== "undefined") {
+        try {
+          const cache = await caches.open(AUDIO_CACHE_NAME);
+          if (reqId !== playRequestIdRef.current) return;
+          const cached = await cache.match(nextSrc);
+          if (cached && cached.type !== "opaque") {
+            const blob = await cached.blob();
+            if (reqId !== playRequestIdRef.current) return;
+            if (blob.size > 0) {
+              const objectUrl = URL.createObjectURL(blob);
+              activeBlobUrlRef.current = objectUrl;
+              audio.src = objectUrl;
+              assignedCachedBlob = true;
+            }
+          }
+        } catch {
+          // Fall back to canonical URL below
+        }
+      }
+
+      if (!assignedCachedBlob) {
+        audio.src = nextSrc;
+      }
       audio.load();
       setCurrentTime(0);
       setDuration(0);
@@ -244,19 +328,21 @@ export function useQuranAudio(playlist: AudioAyah[], options?: UseQuranAudioOpti
     try {
       await audio.play();
     } catch (err: unknown) {
+      if (reqId !== playRequestIdRef.current) return;
       const name = typeof err === "object" && err !== null && "name" in err ? String((err as { name?: unknown }).name) : "";
       if (name === "AbortError") {
-        // Interrupted by a newer playAtIndex/seek/reciter call — do not surface as an error
         return;
       }
 
-      // Fallback to non-opaque CacheStorage blob only if SW didn't intercept
-      if (typeof caches !== "undefined") {
+      // Fallback to non-opaque CacheStorage blob if not already attempted
+      if (typeof caches !== "undefined" && !activeBlobUrlRef.current) {
         try {
           const cache = await caches.open(AUDIO_CACHE_NAME);
           const cached = await cache.match(nextSrc);
+          if (reqId !== playRequestIdRef.current) return;
           if (cached && cached.type !== "opaque") {
             const blob = await cached.blob();
+            if (reqId !== playRequestIdRef.current) return;
             if (blob.size > 0) {
               const objectUrl = URL.createObjectURL(blob);
               activeBlobUrlRef.current = objectUrl;

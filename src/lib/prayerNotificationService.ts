@@ -45,8 +45,8 @@ class PrayerNotificationService {
     return permission;
   }
 
-  getPermissionStatus(): NotificationPermission {
-    if (!('Notification' in window)) return 'denied';
+  getPermissionStatus(): NotificationPermission | 'unsupported' {
+    if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
     return Notification.permission;
   }
 

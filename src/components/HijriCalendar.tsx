@@ -126,9 +126,9 @@ const HijriCalendar: React.FC = () => {
                 ))}
               </div>
             </div>
-            <div className="flex items-center gap-1 text-[10px] text-emerald-soft/60 italic">
+            <div className="flex items-center gap-1 text-[10px] text-emerald-soft/70 font-medium">
               <Info className="w-3 h-3" />
-              <span>{lang === 'ar' ? 'قد يختلف حسب الرؤية' : 'May vary by sighting'}</span>
+              <span>{lang === 'ar' ? 'تقويم أم القرى (السعودية)' : 'Saudi Umm al-Qura'}</span>
             </div>
           </div>
         </CardContent>

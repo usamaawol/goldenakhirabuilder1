@@ -48,3 +48,10 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk ANDROID_HOME=/home/usama/Android/Sdk ./gr
 - **Verified toolchain:** Gradle `8.11.1`, JDK `17.0.21.1` (`/usr/lib/jvm/java-17-openjdk`), Android SDK `36` (`compileSdkVersion 36`, `targetSdkVersion 36`, `minSdkVersion 24`), Build-Tools `35.0.0` / `36.0.0`.
 - **Output:** `android/app/build/outputs/apk/debug/app-debug.apk` (gitignored).
 - **Release AAB (`bundleRelease` / `bubblewrap build`):** Still requires release upload-keystore credentials and Play App Signing SHA-256 `assetlinks.json` configuration.
+
+## 5. Native Offline Azan & Full-Screen TWA Verification
+
+- **Native Offline Azan:** Implemented in `AzanConfigStore.java`, `PrayerTimeCalculator.java`, `AzanScheduler.java`, `AzanAlarmReceiver.java`, `AzanPlaybackService.java`, `BootReceiver.java`, and `AzanSettingsActivity.java` using bundled `res/raw/makkah_azan.mp3`. Synced from the web app via `goldenakhira://azan-sync`.
+- **Full-Screen TWA (`assetlinks.json`):** The app bar appears until `https://goldenakhirabuilder1.vercel.app/.well-known/assetlinks.json` serves the matching signing SHA-256 fingerprint for `io.github.usamaawol.goldenakhira`.
+  - For **local debug** testing only: inspect `~/.android/debug.keystore` with `keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android`.
+  - For **Play Store production**: use the **Play App Signing SHA-256 fingerprint** from Google Play Console.

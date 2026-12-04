@@ -40,6 +40,7 @@ public class LauncherActivity
         } else {
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         }
+        AzanScheduler.scheduleAll(this);
     }
 
     @Override

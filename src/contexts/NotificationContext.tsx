@@ -19,6 +19,36 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const [preferences, setPreferences] = useState<NotificationPreferences>(loadNotificationPreferences);
   const [permission, setPermission] = useState<NotificationPermissionState>(getNotificationPermissionStatus);
 
+  const refreshPermission = useCallback(() => {
+    setPermission(getNotificationPermissionStatus());
+  }, []);
+
+  useEffect(() => {
+    refreshPermission();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") refreshPermission();
+    };
+    window.addEventListener("focus", refreshPermission);
+    document.addEventListener("visibilitychange", onVisibility);
+
+    let permStatus: PermissionStatus | null = null;
+    if (typeof navigator !== "undefined" && "permissions" in navigator && typeof navigator.permissions.query === "function") {
+      navigator.permissions
+        .query({ name: "notifications" as PermissionName })
+        .then((status) => {
+          permStatus = status;
+          status.onchange = refreshPermission;
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      window.removeEventListener("focus", refreshPermission);
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (permStatus) permStatus.onchange = null;
+    };
+  }, [refreshPermission]);
+
   useEffect(() => {
     saveNotificationPreferences(preferences);
   }, [preferences]);
@@ -31,9 +61,9 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
   const requestPermission = useCallback(async () => {
     const granted = await requestNotificationPermission();
-    setPermission(getNotificationPermissionStatus());
+    refreshPermission();
     return granted;
-  }, []);
+  }, [refreshPermission]);
 
   const value: NotificationContextValue = {
     preferences,

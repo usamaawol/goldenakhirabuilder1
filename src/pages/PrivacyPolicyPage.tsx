@@ -126,14 +126,10 @@ export default function PrivacyPolicyPage() {
           <section className="space-y-2">
             <h2 className="text-base font-bold text-foreground">6. Your Rights &amp; Contact</h2>
             <p>
-              You may view or update your display name in your Profile, manage permissions in your device/browser settings, or permanently delete your account. For privacy questions or support, please use the{" "}
+              You may view or update your display name in your Profile, manage permissions in your device/browser settings, or permanently delete your account. For privacy questions, data requests, or support, please submit a message through the{" "}
               <Link to="/feedback" className="text-primary font-semibold underline">
                 in-app Feedback page
-              </Link>{" "}
-              or contact the developer at{" "}
-              <a href="mailto:usamaawol0@gmail.com" className="text-primary font-semibold underline">
-                usamaawol0@gmail.com
-              </a>.
+              </Link>.
             </p>
           </section>
 

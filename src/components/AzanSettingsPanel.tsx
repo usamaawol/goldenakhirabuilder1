@@ -295,6 +295,56 @@ export default function AzanSettingsPanel() {
           </Button>
         )}
       </div>
+
+      {/* Native Android Background Azan Sync */}
+      <div className="rounded-xl border border-primary/20 bg-primary/5 p-3 space-y-2">
+        <p className="text-xs font-semibold text-foreground">
+          {lang === 'ar'
+            ? 'أذان أندرويد في الخلفية (بدون إنترنت)'
+            : 'Android Native Background Azan (Offline)'}
+        </p>
+        <p className="text-[11px] text-muted-foreground leading-relaxed">
+          {lang === 'ar'
+            ? 'في تطبيق أندرويد، قم بمزامنة موقعك وإعدادات الأذان مع نظام المنبهات الأصلي ليعمل الأذان حتى عند قفل الشاشة أو إغلاق التطبيق.'
+            : 'In the Android app, sync your location and Azan settings to native Android alarms so Azan plays reliably even when the screen is off or the app is closed.'}
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            try {
+              const locRaw = localStorage.getItem('last-location');
+              const loc = locRaw ? JSON.parse(locRaw) : null;
+              const lat = typeof loc?.lat === 'number' ? loc.lat : 21.4225;
+              const lng = typeof loc?.lng === 'number' ? loc.lng : 39.8262;
+              const psRaw = localStorage.getItem('prayer-settings');
+              const ps = psRaw ? JSON.parse(psRaw) : null;
+              const method = typeof ps?.method === 'string' ? ps.method : 'MuslimWorldLeague';
+              const madhab = typeof ps?.madhab === 'string' ? ps.madhab : 'Shafi';
+              let mask = 0;
+              PRAYER_IDS.forEach((id, idx) => {
+                if (settings.prayers[id]) mask |= 1 << idx;
+              });
+              const params = new URLSearchParams({
+                lat: String(lat),
+                lng: String(lng),
+                method,
+                madhab,
+                enabled: settings.azanEnabled ? '1' : '0',
+                prayers: String(mask),
+                volume: String(settings.volume),
+              });
+              window.location.href = `goldenakhira://azan-sync?${params.toString()}`;
+            } catch {
+              window.location.href = 'goldenakhira://azan-settings';
+            }
+          }}
+          className="w-full rounded-xl font-semibold text-xs"
+        >
+          <Bell className="w-3.5 h-3.5 mr-1.5" />
+          {lang === 'ar' ? 'مزامنة وإعداد أذان أندرويد' : 'Sync & Configure Android Azan'}
+        </Button>
+      </div>
     </div>
   );
 }

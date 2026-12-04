@@ -257,7 +257,14 @@ export default function NotificationsPage() {
         )}
 
         {supported && permission === "denied" && (
-          <p className="text-xs text-destructive">{t.notificationPermissionDeniedHelp}</p>
+          <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 space-y-2">
+            <p className="text-xs font-semibold text-destructive">{t.notificationPermissionDeniedHelp}</p>
+            <p className="text-[11px] text-muted-foreground leading-relaxed">
+              {lang === "ar"
+                ? "في المتصفح أو تطبيق أندرويد: افتح إعدادات الموقع (أيقونة القفل/الإعدادات بجانب العنوان) ← الإشعارات ← السماح، أو في أندرويد: الإعدادات ← التطبيقات ← Golden Ahkira ← الإشعارات ← تفعيل، ثم أعد فتح التطبيق."
+                : "In your browser or Android app: open Site Settings (lock/tune icon) -> Notifications -> Allow, or on Android open Settings -> Apps -> Golden Ahkira -> Notifications -> Allow, then return here."}
+            </p>
+          </div>
         )}
         {!supported && <p className="text-xs text-destructive">{t.notificationUnsupportedHelp}</p>}
       </section>
@@ -267,13 +274,17 @@ export default function NotificationsPage() {
           id="notifications-master"
           title={t.masterSwitch}
           description={t.enableAllReminders}
-          checked={preferences.enabled}
-          disabled={!supported}
+          checked={preferences.enabled && permission === "granted"}
+          disabled={!supported || permission === "denied"}
           testId="notifications-master-switch"
           onCheckedChange={handleMasterChange}
         />
         <p className="text-[11px] text-muted-foreground">
-          {preferences.enabled ? t.remindersEnabled : t.remindersDisabled}
+          {permission === "denied"
+            ? (lang === "ar" ? "الإشعارات محظورة حالياً من إعدادات المتصفح/النظام." : "Notifications are currently blocked by browser/system settings.")
+            : preferences.enabled && permission === "granted"
+              ? t.remindersEnabled
+              : t.remindersDisabled}
         </p>
       </SectionCard>
 
