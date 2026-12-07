@@ -1,4 +1,4 @@
-const CACHE_NAME = "golden-akhira-v7";
+const CACHE_NAME = "golden-akhira-v8";
 const RUNTIME_CACHE = "golden-akhira-runtime-v5";
 const AUDIO_CACHE_NAME = "ramadan-faith-audio-v1";
 const AZAN_CACHE_NAME = "golden-akhira-azan-v1";

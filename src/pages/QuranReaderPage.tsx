@@ -5,7 +5,7 @@ import {
   Loader2, Settings as SettingsIcon, Wifi, WifiOff, Hash,
   Moon, Sun, Type, AlignCenter, Home,
 } from "lucide-react";
-import { useState, useEffect, useMemo, useCallback, useRef, type TouchEvent } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef, type TouchEvent, type PointerEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/authContext";
@@ -26,7 +26,7 @@ import {
   saveBookmark, saveNote,
   type QuranBookmark, type QuranNote,
 } from "@/lib/quranBookmarkNoteService";
-import { loadLastReadPosition, saveLastReadPosition, type QuranLastRead } from "@/lib/quranLastRead";
+import { loadLastReadPosition, saveLastReadPosition } from "@/lib/quranLastRead";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import QuranMemorization from "@/components/QuranMemorization";
@@ -43,10 +43,10 @@ interface Surah {
 
 type FontSize = "sm" | "md" | "lg" | "xl";
 const FONT_SIZES: Record<FontSize, string> = {
-  sm: "text-[clamp(1.1rem,4.2vw,1.38rem)] leading-[2.0] md:text-xl md:leading-[2.25]",
-  md: "text-[clamp(1.26rem,4.8vw,1.62rem)] leading-[2.1] md:text-2xl md:leading-[2.4]",
-  lg: "text-[clamp(1.44rem,5.4vw,1.9rem)] leading-[2.2] md:text-3xl md:leading-[2.5]",
-  xl: "text-[clamp(1.64rem,6vw,2.15rem)] leading-[2.3] md:text-4xl md:leading-[2.6]",
+  sm: "text-[clamp(1.12rem,4.3vw,1.4rem)] leading-[2.05] md:text-xl md:leading-[2.3]",
+  md: "text-[clamp(1.3rem,5vw,1.68rem)] leading-[2.15] md:text-2xl md:leading-[2.45]",
+  lg: "text-[clamp(1.48rem,5.5vw,1.95rem)] leading-[2.25] md:text-3xl md:leading-[2.55]",
+  xl: "text-[clamp(1.68rem,6.1vw,2.2rem)] leading-[2.35] md:text-4xl md:leading-[2.65]",
 };
 
 const FONT_SIZE_LABELS: Record<FontSize, string> = {
@@ -100,11 +100,14 @@ export default function QuranReaderPage() {
   const [bookmarkLabelDraft, setBookmarkLabelDraft] = useState("");
   const audioDownloadAbortRef = useRef<AbortController | null>(null);
 
-  // ── Swipe & Continuous Audio / Last-Read ────────────────────
+  // ── Swipe & Continuous Audio / Last-Read / Long-Press ────────
   const touchStartX = useRef<number | null>(null);
   const pendingAutoPlayNextPageRef = useRef(false);
   const restoredLastReadRef = useRef(false);
-  const [resumeBanner, setResumeBanner] = useState<QuranLastRead | null>(null);
+  const [audioPlayerOpen, setAudioPlayerOpen] = useState(false);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressStartRef = useRef<{ x: number; y: number } | null>(null);
+  const longPressTriggeredKeyRef = useRef<string | null>(null);
 
   // ── Load Quran text ──────────────────────────────────────────
   useEffect(() => {
@@ -160,7 +163,6 @@ export default function QuranReaderPage() {
       if (saved) {
         setCurrentPage(saved.page);
         setHighlightAyah({ surahId: saved.surahId, ayah: saved.ayah });
-        setResumeBanner(saved);
       }
     }
   }, [searchParams, user?.uid]);
@@ -303,24 +305,41 @@ export default function QuranReaderPage() {
     if (!onPage) return;
     const el = document.getElementById(`ayah-${highlightAyah.surahId}-${highlightAyah.ayah}`);
     if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.scrollIntoView?.({ behavior: "smooth", block: "center" });
       const timer = setTimeout(() => setHighlightAyah(null), 2500);
       return () => clearTimeout(timer);
     }
   }, [highlightAyah, pageVerses]);
 
   // ── Navigation helpers ───────────────────────────────────────
+  const cancelLongPress = useCallback(() => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressStartRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    return () => cancelLongPress();
+  }, [cancelLongPress, currentPage, browseMode]);
+
   const goToPage = useCallback((p: number) => {
+    cancelLongPress();
     setCurrentPage(Math.max(1, Math.min(604, p)));
     setBrowseMode("pages");
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }, []);
+  }, [cancelLongPress]);
 
   // ── Swipe gesture on reading area ───────────────────────────
   const handleTouchStart = useCallback((e: TouchEvent<HTMLDivElement>) => {
     touchStartX.current = e.touches[0]?.clientX ?? null;
   }, []);
   const handleTouchEnd = useCallback((e: TouchEvent<HTMLDivElement>) => {
+    if (longPressTriggeredKeyRef.current) {
+      touchStartX.current = null;
+      return;
+    }
     if (touchStartX.current === null || browseMode !== "pages") return;
     const delta = (e.changedTouches[0]?.clientX ?? 0) - touchStartX.current;
     touchStartX.current = null;
@@ -466,6 +485,7 @@ export default function QuranReaderPage() {
       const g = globalAyahMap.get(`${surahId}:${ayah}`);
       const cached = g ? await isAyahAudioCached(g, audio.reciterId) : false;
       if (!cached) {
+        audio.setError("playback-error");
         toast.error(
           lang === "ar"
             ? "الصوت غير محمّل للاستماع بدون إنترنت. افتح التحميلات لتحميل هذه السورة."
@@ -476,6 +496,44 @@ export default function QuranReaderPage() {
     }
     audio.playAyah(surahId, ayah, autoplay);
   }, [audio, globalAyahMap, lang]);
+
+  const startLongPress = useCallback((
+    e: PointerEvent<HTMLSpanElement>,
+    surahId: number,
+    ayah: number,
+    text: string,
+    surahName: string,
+    transliteration: string,
+  ) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    cancelLongPress();
+    longPressTriggeredKeyRef.current = null;
+    longPressStartRef.current = { x: e.clientX, y: e.clientY };
+
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null;
+      longPressStartRef.current = null;
+      longPressTriggeredKeyRef.current = `${surahId}:${ayah}`;
+      if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+        try {
+          navigator.vibrate(15);
+        } catch {
+          // Ignore unsupported vibration
+        }
+      }
+      setSelectedAyah({ surahId, ayah, text, surahName, transliteration });
+      setAudioPlayerOpen(true);
+      void playAyahGuarded(surahId, ayah, false);
+    }, 900);
+  }, [cancelLongPress, playAyahGuarded]);
+
+  const handleAyahPointerMove = useCallback((e: PointerEvent<HTMLSpanElement>) => {
+    if (!longPressStartRef.current) return;
+    const dist = Math.hypot(e.clientX - longPressStartRef.current.x, e.clientY - longPressStartRef.current.y);
+    if (dist > 10) {
+      cancelLongPress();
+    }
+  }, [cancelLongPress]);
 
   // ── Actions ──────────────────────────────────────────────────
   const toggleBookmark = async (surahId: number, ayah: number, text: string, surahName: string, transliteration: string, label?: string) => {
@@ -581,12 +639,12 @@ export default function QuranReaderPage() {
 
       <div
         className={cn(
-          "w-full max-w-4xl mx-auto px-1.5 sm:px-4 flex-1 flex flex-col",
-          browseMode === "pages" ? "pt-2 sm:pt-4" : "pt-5"
+          "w-full max-w-4xl mx-auto flex-1 flex flex-col min-w-0",
+          browseMode === "pages" ? "px-0 sm:px-4 pt-[max(0.375rem,env(safe-area-inset-top))] sm:pt-4" : "px-3 sm:px-4 pt-4"
         )}
       >
         {/* ── Top header ── */}
-        <div className={cn("flex items-center justify-between shrink-0", browseMode === "pages" ? "mb-2.5 sm:mb-4" : "mb-5")}>
+        <div className={cn("flex items-center justify-between shrink-0", browseMode === "pages" ? "px-2.5 sm:px-0 mb-2 sm:mb-3" : "mb-5")}>
           <div className="flex items-center gap-2 sm:gap-3">
             <button
               type="button"
@@ -764,9 +822,21 @@ export default function QuranReaderPage() {
                         <span
                           key={`${group.surahId}-${v.ayah}`}
                           id={`ayah-${group.surahId}-${v.ayah}`}
+                          data-testid={`ayah-${group.surahId}-${v.ayah}`}
                           role="button"
                           tabIndex={0}
+                          onContextMenu={(e) => e.preventDefault()}
+                          onPointerDown={(e) => startLongPress(e, group.surahId, v.ayah, v.text, group.surahName, group.transliteration)}
+                          onPointerMove={handleAyahPointerMove}
+                          onPointerUp={cancelLongPress}
+                          onPointerCancel={cancelLongPress}
+                          onPointerLeave={cancelLongPress}
                           onClick={() => {
+                            if (longPressTriggeredKeyRef.current === key) {
+                              longPressTriggeredKeyRef.current = null;
+                              return;
+                            }
+                            longPressTriggeredKeyRef.current = null;
                             setSelectedAyah({
                               surahId: group.surahId,
                               ayah: v.ayah,
@@ -774,7 +844,7 @@ export default function QuranReaderPage() {
                               surahName: group.surahName,
                               transliteration: group.transliteration,
                             });
-                            audio.playAyah(group.surahId, v.ayah, false);
+                            void playAyahGuarded(group.surahId, v.ayah, audioPlayerOpen && audio.isPlaying);
                           }}
                           onKeyDown={(e) => {
                             if (e.key === "Enter" || e.key === " ") {
@@ -786,13 +856,14 @@ export default function QuranReaderPage() {
                                 surahName: group.surahName,
                                 transliteration: group.transliteration,
                               });
-                              audio.playAyah(group.surahId, v.ayah, false);
+                              void playAyahGuarded(group.surahId, v.ayah, audioPlayerOpen && audio.isPlaying);
                             }
                           }}
+                          style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none" }}
                           className={cn(
-                            "inline cursor-pointer rounded px-0.5 transition-colors",
-                            isActive && "bg-[#246A6E]/12 text-[#1A4E52] dark:bg-primary/20 dark:text-primary font-bold",
-                            !isActive && isSelected && "bg-gold-premium/15",
+                            "inline cursor-pointer select-none touch-manipulation rounded px-0.5 transition-colors",
+                            isActive && "bg-[#246A6E]/15 text-[#1A4E52] dark:bg-primary/25 dark:text-primary font-bold",
+                            !isActive && isSelected && "bg-gold-premium/20 ring-1 ring-gold-premium/45",
                             isHighlighted && "bg-amber-500/20 underline decoration-amber-500/60",
                           )}
                         >
@@ -884,55 +955,19 @@ export default function QuranReaderPage() {
 
           return (
             <div className="flex-1 flex flex-col min-w-0">
-              {/* Continue from where you stopped banner */}
-              {resumeBanner && (
-                <div className="max-w-2xl mx-auto mb-3 px-4 py-2.5 rounded-2xl bg-emerald-deep/10 dark:bg-primary/15 border border-emerald-deep/20 dark:border-primary/25 flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-deep dark:text-primary">
-                      {lang === "ar" ? "متابعة القراءة من حيث توقفت" : "Continue where you stopped"}
-                    </p>
-                    <p className="text-xs text-foreground truncate">
-                      {lang === "ar" ? resumeBanner.surahName : (resumeBanner.transliteration || resumeBanner.surahName)} ·{" "}
-                      {lang === "ar" ? `الآية ${resumeBanner.ayah}` : `Ayah ${resumeBanner.ayah}`} ·{" "}
-                      {lang === "ar" ? `صفحة ${resumeBanner.page}` : `Page ${resumeBanner.page}`}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        goToPage(resumeBanner.page);
-                        setHighlightAyah({ surahId: resumeBanner.surahId, ayah: resumeBanner.ayah });
-                        audio.playAyah(resumeBanner.surahId, resumeBanner.ayah, true);
-                        setResumeBanner(null);
-                      }}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-deep text-ivory hover:bg-emerald-deep/90 transition-colors"
-                    >
-                      <Play size={12} fill="currentColor" />
-                      {lang === "ar" ? "استكمال التلاوة" : "Resume Audio"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setResumeBanner(null)}
-                      className="p-1 rounded-lg text-muted-foreground hover:text-foreground"
-                      aria-label={lang === "ar" ? "إغلاق" : "Dismiss"}
-                    >
-                      <XCircle size={15} />
-                    </button>
-                  </div>
-                </div>
-              )}
-
               {/* Selected Ayah quick action bar (above Mushaf so Play, Bookmark, Note are immediately visible on mobile) */}
               {selectedAyah && (
-                <div className="max-w-2xl w-full mx-auto mb-2.5 px-3 sm:px-4 py-2 rounded-2xl bg-card border border-border shadow-sm flex flex-wrap items-center justify-between gap-2">
+                <div className="max-w-2xl w-[calc(100%-1rem)] sm:w-full mx-auto mb-2 px-3 sm:px-4 py-2 rounded-2xl bg-card border border-border shadow-sm flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-foreground">
                     {selectedAyah.surahName} · {t.ayah || "Ayah"} {selectedAyah.ayah}
                   </span>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => void playAyahGuarded(selectedAyah.surahId, selectedAyah.ayah, true)}
+                      onClick={() => {
+                        setAudioPlayerOpen(true);
+                        void playAyahGuarded(selectedAyah.surahId, selectedAyah.ayah, true);
+                      }}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
                     >
                       <Play size={13} fill="currentColor" /> {t.playAudio || "Play"}
@@ -991,7 +1026,7 @@ export default function QuranReaderPage() {
               )}
 
               {/* Single-page Madinah Mushaf (stretches to fill mobile viewport above audio bar) */}
-              <div className="max-w-2xl w-full mx-auto my-2 flex-1 flex flex-col min-w-0">
+              <div className="max-w-3xl w-full mx-auto mt-3 mb-3 sm:my-4 flex-1 flex flex-col min-w-0">
                 <MushafFrame
                   pageNumber={currentPage}
                   juzNumber={currentJuz}
@@ -1012,40 +1047,18 @@ export default function QuranReaderPage() {
                 </MushafFrame>
               </div>
 
-            {/* Single-page Madinah Mushaf (stretches to fill mobile viewport above audio bar) */}
-            <div className="max-w-3xl w-full mx-auto my-2 flex-1 flex flex-col min-w-0">
-              <MushafFrame
-                pageNumber={currentPage}
-                juzNumber={currentJuz}
-                surahName={currentSurahName}
-                className={cn("flex-1", nightMode && "night-mode")}
-              >
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key={currentPage}
-                    initial={{ opacity: 0, x: lang === "ar" ? -15 : 15 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: lang === "ar" ? 15 : -15 }}
-                    transition={{ duration: 0.25 }}
-                  >
-                    {renderMushafGroups(surahGroups)}
-                  </motion.div>
-                </AnimatePresence>
-              </MushafFrame>
-            </div>
+              {/* Page navigation bar below mushaf */}
+              <div className="flex items-center justify-between gap-2 mt-2.5 mb-1 px-2.5 sm:px-0 min-w-0">
+                <button
+                  onClick={() => goToPage(currentPage - 1)}
+                  disabled={currentPage <= 1}
+                  className="flex items-center gap-1 px-3 sm:px-4 py-2 rounded-2xl bg-card border border-border text-foreground disabled:opacity-30 hover:bg-secondary transition-colors active:scale-95 shrink-0"
+                >
+                  {lang === "ar" ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+                  <span className="text-xs font-bold">{lang === "ar" ? "التالية" : "Prev"}</span>
+                </button>
 
-            {/* Page navigation bar below mushaf */}
-            <div className="flex items-center justify-between gap-2 mt-2.5 mb-1 px-0.5 min-w-0">
-              <button
-                onClick={() => goToPage(currentPage - 1)}
-                disabled={currentPage <= 1}
-                className="flex items-center gap-1 px-3 sm:px-4 py-2 rounded-2xl bg-card border border-border text-foreground disabled:opacity-30 hover:bg-secondary transition-colors active:scale-95 shrink-0"
-              >
-                {lang === "ar" ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
-                <span className="text-xs font-bold">{lang === "ar" ? "التالية" : "Prev"}</span>
-              </button>
-
-              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2">
                   <div className="text-center">
                     <p className="text-xs font-bold text-muted-foreground">{lang === "ar" ? "ص" : "P"} {currentPage}</p>
                     <div className="flex items-center gap-1 mt-0.5">
@@ -1083,7 +1096,7 @@ export default function QuranReaderPage() {
 
               {/* Offline / download audio & sync status strip */}
               {currentAudioScope && (
-                <div className="flex flex-wrap items-center justify-between gap-2 mt-1.5 px-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 mt-1.5 px-2.5 sm:px-1">
                   <div className="flex flex-wrap items-center gap-2">
                     {isOnline ? <Wifi size={14} className="text-emerald-500" /> : <WifiOff size={14} className="text-amber-500" />}
                     <span className="text-[10px] text-muted-foreground">
@@ -1137,463 +1150,470 @@ export default function QuranReaderPage() {
                   </div>
                 </div>
               )}
-        </div>
-      );
+            </div>
+          );
         })()}
 
-      {/* ═══════════════════════════════════════════════════════════
+        {/* ═══════════════════════════════════════════════════════════
             SURAH / JUZ / HIZB / SEARCH navigation
         ═══════════════════════════════════════════════════════════ */}
-      {(browseMode === "surah" || browseMode === "juz" || browseMode === "hizb" || browseMode === "search") && (
-        <div className="space-y-4 pb-24">
-          {/* Tab switcher */}
-          <div className="flex gap-1 p-1 bg-secondary rounded-2xl">
-            {(["surah", "juz", "hizb", "search"] as const).map((tab) => (
-              <button
-                key={tab}
-                onClick={() => { setBrowseMode(tab); setActiveNavTab(tab as typeof activeNavTab); }}
-                className={cn(
-                  "flex-1 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all",
-                  browseMode === tab
-                    ? "bg-card text-primary shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                {tab === "surah" ? (t.surah || "Surah")
-                  : tab === "juz" ? (t.juz || "Juz")
-                    : tab === "hizb" ? "Hizb"
-                      : (t.search || "Search")}
-              </button>
-            ))}
-          </div>
-
-          {/* Surah list */}
-          {browseMode === "surah" && (
-            <div className="space-y-1">
-              <div className="card-elevated flex items-center gap-3 px-4 py-2 mb-3">
-                <Search size={16} className="text-muted-foreground shrink-0" />
-                <input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder={t.searchSurah || "Search surah..."}
-                  className="flex-1 h-10 bg-transparent border-none outline-none text-sm text-foreground placeholder:text-muted-foreground"
-                />
-              </div>
-              {filteredSurahs.map((s, i) => (
-                <motion.div
-                  key={s.id}
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: Math.min(i * 0.015, 0.3) }}
-                  onClick={() => goToPage(getSurahStartPage(s.id))}
-                  className="flex items-center gap-3 p-3 rounded-2xl cursor-pointer hover:bg-secondary/60 transition-all border-b border-border/30 last:border-0"
-                >
-                  <div className="relative w-10 h-10 shrink-0">
-                    <svg viewBox="0 0 100 100" fill="currentColor" className="absolute inset-0 text-primary/15 w-full h-full">
-                      <path d="M50 0 L64 36 L100 50 L64 64 L50 100 L36 64 L0 50 L36 36 Z" />
-                    </svg>
-                    <span className="absolute inset-0 flex items-center justify-center text-[11px] font-bold text-primary">{s.id}</span>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <p className="text-sm font-bold text-foreground">{s.transliteration}</p>
-                      <span className="text-sm font-amiri text-primary">{s.name}</span>
-                    </div>
-                    <p className="text-[10px] text-muted-foreground uppercase tracking-wider">{s.type} · {s.total_verses} {t.verses || "verses"}</p>
-                  </div>
-                  <ChevronRight size={16} className={cn("text-muted-foreground shrink-0", lang === "ar" && "rotate-180")} />
-                </motion.div>
-              ))}
-            </div>
-          )}
-
-          {/* Juz grid */}
-          {browseMode === "juz" && (
-            <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
-              {Array.from({ length: 30 }, (_, i) => i + 1).map((j) => (
-                <motion.button
-                  key={j}
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ delay: j * 0.02 }}
-                  onClick={() => goToPage(getJuzStartPage(j))}
-                  className="aspect-square rounded-3xl bg-card border border-border flex flex-col items-center justify-center hover:border-primary/40 hover:shadow-md active:scale-95 transition-all"
-                >
-                  <div className="w-11 h-11 rounded-2xl bg-primary/8 dark:bg-primary/15 flex items-center justify-center text-xl font-bold text-primary mb-1">
-                    {j}
-                  </div>
-                  <p className="text-[9px] font-bold text-muted-foreground uppercase tracking-widest">{t.juz || "Juz"}</p>
-                </motion.button>
-              ))}
-            </div>
-          )}
-
-          {/* Hizb grid */}
-          {browseMode === "hizb" && (
-            <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
-              {Array.from({ length: 60 }, (_, i) => i + 1).map((h) => {
-                const info = getHizbInfo(h);
-                return (
-                  <motion.button
-                    key={h}
-                    initial={{ opacity: 0, scale: 0.9 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    transition={{ delay: Math.min(h * 0.012, 0.35) }}
-                    onClick={() => {
-                      goToPage(info.page);
-                      setHighlightAyah({ surahId: info.surah, ayah: info.ayah });
-                    }}
-                    className="rounded-2xl bg-card border border-border p-2.5 flex flex-col items-center justify-center hover:border-primary/40 active:scale-95 transition-all"
-                  >
-                    <div className="w-9 h-9 rounded-xl bg-secondary flex items-center justify-center text-sm font-bold text-primary">
-                      {h}
-                    </div>
-                    <p className="text-[10px] font-bold text-foreground mt-1">
-                      {lang === "ar" ? `الحزب ${h}` : `Hizb ${h}`}
-                    </p>
-                    <p className="text-[9px] text-muted-foreground tabular-nums">
-                      {info.surah}:{info.ayah} · {lang === "ar" ? `ص ${info.page}` : `P.${info.page}`}
-                    </p>
-                  </motion.button>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Ayah & Surah Search */}
-          {browseMode === "search" && (
-            <div className="space-y-3">
-              <div className="card-elevated flex items-center gap-3 px-4 py-2">
-                <Search size={16} className="text-muted-foreground shrink-0" />
-                <input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder={lang === "ar" ? "ابحث باسم السورة، الآية، 2:255، أو رقم الصفحة..." : "Search surah, ayah text, 2:255, or page 1-604..."}
-                  autoFocus
-                  className="flex-1 h-10 bg-transparent border-none outline-none text-sm text-foreground placeholder:text-muted-foreground"
-                />
-              </div>
-
-              {pageJumpMatch && (
+        {(browseMode === "surah" || browseMode === "juz" || browseMode === "hizb" || browseMode === "search") && (
+          <div className="space-y-4 pb-24">
+            {/* Tab switcher */}
+            <div className="flex gap-1 p-1 bg-secondary rounded-2xl">
+              {(["surah", "juz", "hizb", "search"] as const).map((tab) => (
                 <button
-                  type="button"
-                  onClick={() => { goToPage(pageJumpMatch.page); setSearch(""); }}
-                  className="w-full flex items-center justify-between p-3 rounded-2xl bg-primary/10 border border-primary/25 hover:bg-primary/15 transition-all text-left"
+                  key={tab}
+                  onClick={() => { setBrowseMode(tab); setActiveNavTab(tab as typeof activeNavTab); }}
+                  className={cn(
+                    "flex-1 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all",
+                    browseMode === tab
+                      ? "bg-card text-primary shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
                 >
-                  <span className="text-sm font-semibold text-primary">
-                    {lang === "ar" ? `الانتقال إلى صفحة ${pageJumpMatch.page}` : `Go to Madinah Mushaf Page ${pageJumpMatch.page}`}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {lang === "ar" ? `الجزء ${pageJumpMatch.juz}` : `Juz ${pageJumpMatch.juz}`}
-                  </span>
+                  {tab === "surah" ? (t.surah || "Surah")
+                    : tab === "juz" ? (t.juz || "Juz")
+                      : tab === "hizb" ? "Hizb"
+                        : (t.search || "Search")}
                 </button>
-              )}
-
-              {search && filteredSurahs.length > 0 && (
-                <div className="space-y-1">
-                  {filteredSurahs.slice(0, 10).map((s) => {
-                    const startPage = getSurahStartPage(s.id);
-                    const startJuz = getJuzForPage(startPage);
-                    return (
-                      <button
-                        key={s.id}
-                        onClick={() => { goToPage(startPage); setSearch(""); }}
-                        className="w-full flex items-center justify-between gap-3 p-3 rounded-2xl bg-card border border-border hover:border-primary/30 transition-all text-left"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <span className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center text-xs font-bold text-primary shrink-0">{s.id}</span>
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-foreground truncate">{s.transliteration}</p>
-                            <p className="text-xs text-muted-foreground font-amiri">{s.name} · {s.total_verses} {t.verses || "verses"}</p>
-                          </div>
-                        </div>
-                        <span className="text-[11px] text-muted-foreground shrink-0 tabular-nums">
-                          {lang === "ar" ? `ص ${startPage} · ج ${startJuz}` : `P.${startPage} · Juz ${startJuz}`}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {search && ayahSearchResults.length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider px-1">
-                    {lang === "ar" ? "نتائج الآيات" : "Matching Ayahs"} ({ayahSearchResults.length})
-                  </p>
-                  {ayahSearchResults.map((res) => (
-                    <button
-                      key={`${res.surahId}:${res.ayah}`}
-                      type="button"
-                      onClick={() => {
-                        goToPage(res.page);
-                        setHighlightAyah({ surahId: res.surahId, ayah: res.ayah });
-                        setSearch("");
-                      }}
-                      className="w-full p-3.5 rounded-2xl bg-card border border-border hover:border-primary/35 transition-all text-right space-y-1.5"
-                    >
-                      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground" dir={lang === "ar" ? "rtl" : "ltr"}>
-                        <span className="font-semibold text-primary">
-                          {lang === "ar" ? res.surahName : res.transliteration} · {res.surahId}:{res.ayah}
-                        </span>
-                        <span className="tabular-nums">
-                          {lang === "ar" ? `صفحة ${res.page} · الجزء ${res.juz}` : `Page ${res.page} · Juz ${res.juz}`}
-                        </span>
-                      </div>
-                      <p className="font-amiri text-base leading-relaxed text-foreground line-clamp-2" dir="rtl">
-                        {res.text}
-                      </p>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {search && !pageJumpMatch && filteredSurahs.length === 0 && ayahSearchResults.length === 0 && (
-                <p className="text-center text-sm text-muted-foreground py-8">{t.noLessonsFound || "No results found."}</p>
-              )}
+              ))}
             </div>
-          )}
-        </div>
-      )}
 
-      {/* ═══════════════════════════════════════════════════════════
-            MEMORIZATION
-        ═══════════════════════════════════════════════════════════ */}
-      {browseMode === "memorization" && (
-        <div className="pb-24">
-          <QuranMemorization />
-        </div>
-      )}
-
-      {/* ═══════════════════════════════════════════════════════════
-            OFFLINE DOWNLOADS MANAGER
-        ═══════════════════════════════════════════════════════════ */}
-      {browseMode === "downloads" && (
-        <QuranDownloadManager
-          quranData={quranData}
-          reciterId={audio.reciterId}
-          onSelectReciter={audio.setReciter}
-          isOnline={isOnline}
-          quranTextReady={quranOfflineReady}
-          onRefreshStatus={() => {
-            void isQuranTextCached().then(setQuranOfflineReady);
-            if (currentAudioScope) {
-              void isAudioScopeCached(currentAudioScope, quranData).then(setAudioScopeCached);
-            }
-          }}
-          pendingSyncCount={pendingSyncCount}
-          onSyncNow={() => {
-            if (!user?.uid) return;
-            void syncPendingQuranData(user.uid).then(({ synced, remaining }) => {
-              setPendingSyncCount(remaining);
-              if (synced > 0) {
-                void loadBookmarksAndNotes();
-                toast.success(lang === "ar" ? "تمت مزامنة البيانات" : "Quran data synced");
-              }
-            });
-          }}
-        />
-      )}
-
-      {/* ═══════════════════════════════════════════════════════════
-            BOOKMARKS & NOTES
-        ═══════════════════════════════════════════════════════════ */}
-      {browseMode === "bookmarks" && (
-        <div className="space-y-6 pb-24">
-          {/* Bookmarks section */}
-          <section>
-            <div className="flex items-center gap-2 mb-3">
-              <div className="w-8 h-8 rounded-xl bg-amber-500/15 flex items-center justify-center">
-                <Bookmark size={16} className="text-amber-500" />
-              </div>
-              <h2 className="text-base font-bold text-foreground">{t.bookmarks || "Bookmarks"}</h2>
-              <span className="text-xs text-muted-foreground">({bookmarks.length})</span>
-            </div>
-            {!user ? (
-              <div className="card-elevated py-10 text-center text-sm text-muted-foreground">{t.loginToAccess || "Sign in to view bookmarks"}</div>
-            ) : bookmarkNoteLoading ? (
-              <div className="card-elevated py-10 text-center"><div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto" /></div>
-            ) : bookmarks.length === 0 ? (
-              <div className="card-elevated py-10 text-center text-sm text-muted-foreground">{t.noBookmarks || "No bookmarks yet."}</div>
-            ) : (
-              <div className="space-y-3">
-                {bookmarks.map((b) => (
-                  <div key={b.id} className="card-elevated relative overflow-hidden">
-                    <div className="absolute top-0 left-0 w-1 h-full bg-amber-500 rounded-l-3xl" />
-                    <div className="pl-3 flex items-start justify-between gap-3">
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-bold text-primary mb-1 flex flex-wrap items-center gap-2">
-                          <span>{b.surahId}. {lang === "ar" ? b.surahName : b.surahTransliteration} · {t.ayah || "Ayah"} {b.ayah}</span>
-                          {b.label && (
-                            <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px]">
-                              {b.label}
-                            </span>
-                          )}
-                        </p>
-                        <p className="text-lg font-amiri leading-loose text-foreground text-right line-clamp-2" dir="rtl">{b.textPreview}</p>
+            {/* Surah list */}
+            {browseMode === "surah" && (
+              <div className="space-y-1">
+                <div className="card-elevated flex items-center gap-3 px-4 py-2 mb-3">
+                  <Search size={16} className="text-muted-foreground shrink-0" />
+                  <input
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder={t.searchSurah || "Search surah..."}
+                    className="flex-1 h-10 bg-transparent border-none outline-none text-sm text-foreground placeholder:text-muted-foreground"
+                  />
+                </div>
+                {filteredSurahs.map((s, i) => (
+                  <motion.div
+                    key={s.id}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: Math.min(i * 0.015, 0.3) }}
+                    onClick={() => goToPage(getSurahStartPage(s.id))}
+                    className="flex items-center gap-3 p-3 rounded-2xl cursor-pointer hover:bg-secondary/60 transition-all border-b border-border/30 last:border-0"
+                  >
+                    <div className="relative w-10 h-10 shrink-0">
+                      <svg viewBox="0 0 100 100" fill="currentColor" className="absolute inset-0 text-primary/15 w-full h-full">
+                        <path d="M50 0 L64 36 L100 50 L64 64 L50 100 L36 64 L0 50 L36 36 Z" />
+                      </svg>
+                      <span className="absolute inset-0 flex items-center justify-center text-[11px] font-bold text-primary">{s.id}</span>
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-bold text-foreground">{s.transliteration}</p>
+                        <span className="text-sm font-amiri text-primary">{s.name}</span>
                       </div>
-                      <button onClick={() => void toggleBookmark(b.surahId, b.ayah, b.textPreview, b.surahName, b.surahTransliteration)} className="p-2 rounded-xl text-destructive hover:bg-destructive/8 transition-colors shrink-0">
-                        <Trash2 size={15} />
-                      </button>
+                      <p className="text-[10px] text-muted-foreground uppercase tracking-wider">{s.type} · {s.total_verses} {t.verses || "verses"}</p>
                     </div>
-                    <div className="mt-3 flex gap-2 pl-3">
-                      <Button size="sm" variant="outline" className="rounded-xl h-8 text-xs" onClick={() => openAyahInReader(b.surahId, b.ayah)}>
-                        <BookOpen size={13} className="mr-1.5" /> {t.openAyah || "Open"}
-                      </Button>
-                    </div>
-                  </div>
+                    <ChevronRight size={16} className={cn("text-muted-foreground shrink-0", lang === "ar" && "rotate-180")} />
+                  </motion.div>
                 ))}
               </div>
             )}
-          </section>
 
-          {/* Notes section */}
-          <section>
-            <div className="flex items-center gap-2 mb-3">
-              <div className="w-8 h-8 rounded-xl bg-primary/10 flex items-center justify-center">
-                <StickyNote size={16} className="text-primary" />
+            {/* Juz grid */}
+            {browseMode === "juz" && (
+              <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
+                {Array.from({ length: 30 }, (_, i) => i + 1).map((j) => (
+                  <motion.button
+                    key={j}
+                    initial={{ opacity: 0, scale: 0.9 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={{ delay: j * 0.02 }}
+                    onClick={() => goToPage(getJuzStartPage(j))}
+                    className="aspect-square rounded-3xl bg-card border border-border flex flex-col items-center justify-center hover:border-primary/40 hover:shadow-md active:scale-95 transition-all"
+                  >
+                    <div className="w-11 h-11 rounded-2xl bg-primary/8 dark:bg-primary/15 flex items-center justify-center text-xl font-bold text-primary mb-1">
+                      {j}
+                    </div>
+                    <p className="text-[9px] font-bold text-muted-foreground uppercase tracking-widest">{t.juz || "Juz"}</p>
+                  </motion.button>
+                ))}
               </div>
-              <h2 className="text-base font-bold text-foreground">{t.notes || "Notes"}</h2>
-              <span className="text-xs text-muted-foreground">({notes.length})</span>
-            </div>
-            {bookmarkNoteLoading ? (
-              <div className="card-elevated py-10 text-center"><div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto" /></div>
-            ) : notes.length === 0 ? (
-              <div className="card-elevated py-10 text-center text-sm text-muted-foreground">{t.noNotes || "No notes yet."}</div>
-            ) : (
+            )}
+
+            {/* Hizb grid */}
+            {browseMode === "hizb" && (
+              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
+                {Array.from({ length: 60 }, (_, i) => i + 1).map((h) => {
+                  const info = getHizbInfo(h);
+                  return (
+                    <motion.button
+                      key={h}
+                      initial={{ opacity: 0, scale: 0.9 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      transition={{ delay: Math.min(h * 0.012, 0.35) }}
+                      onClick={() => {
+                        goToPage(info.page);
+                        setHighlightAyah({ surahId: info.surah, ayah: info.ayah });
+                      }}
+                      className="rounded-2xl bg-card border border-border p-2.5 flex flex-col items-center justify-center hover:border-primary/40 active:scale-95 transition-all"
+                    >
+                      <div className="w-9 h-9 rounded-xl bg-secondary flex items-center justify-center text-sm font-bold text-primary">
+                        {h}
+                      </div>
+                      <p className="text-[10px] font-bold text-foreground mt-1">
+                        {lang === "ar" ? `الحزب ${h}` : `Hizb ${h}`}
+                      </p>
+                      <p className="text-[9px] text-muted-foreground tabular-nums">
+                        {info.surah}:{info.ayah} · {lang === "ar" ? `ص ${info.page}` : `P.${info.page}`}
+                      </p>
+                    </motion.button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Ayah & Surah Search */}
+            {browseMode === "search" && (
               <div className="space-y-3">
-                {notes.map((n) => (
-                  <div key={n.id} className="card-elevated relative overflow-hidden">
-                    <div className="absolute top-0 left-0 w-1 h-full bg-primary/60 rounded-l-3xl" />
-                    <div className="pl-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="text-xs font-bold text-primary mb-1">
-                          {n.surahId}. {lang === "ar" ? n.surahName : n.surahTransliteration} · {t.ayah || "Ayah"} {n.ayah}
-                        </p>
-                        <div className="flex gap-1 shrink-0">
-                          <button onClick={() => { openAyahInReader(n.surahId, n.ayah); setTimeout(() => openNoteEditor(n.surahId, n.ayah), 300); }} className="p-1.5 rounded-lg text-primary hover:bg-primary/10 transition-colors"><Pencil size={14} /></button>
-                          <button onClick={() => void handleDeleteNote(n.surahId, n.ayah)} className="p-1.5 rounded-lg text-destructive hover:bg-destructive/8 transition-colors"><Trash2 size={14} /></button>
+                <div className="card-elevated flex items-center gap-3 px-4 py-2">
+                  <Search size={16} className="text-muted-foreground shrink-0" />
+                  <input
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder={lang === "ar" ? "ابحث باسم السورة، الآية، 2:255، أو رقم الصفحة..." : "Search surah, ayah text, 2:255, or page 1-604..."}
+                    autoFocus
+                    className="flex-1 h-10 bg-transparent border-none outline-none text-sm text-foreground placeholder:text-muted-foreground"
+                  />
+                </div>
+
+                {pageJumpMatch && (
+                  <button
+                    type="button"
+                    onClick={() => { goToPage(pageJumpMatch.page); setSearch(""); }}
+                    className="w-full flex items-center justify-between p-3 rounded-2xl bg-primary/10 border border-primary/25 hover:bg-primary/15 transition-all text-left"
+                  >
+                    <span className="text-sm font-semibold text-primary">
+                      {lang === "ar" ? `الانتقال إلى صفحة ${pageJumpMatch.page}` : `Go to Madinah Mushaf Page ${pageJumpMatch.page}`}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {lang === "ar" ? `الجزء ${pageJumpMatch.juz}` : `Juz ${pageJumpMatch.juz}`}
+                    </span>
+                  </button>
+                )}
+
+                {search && filteredSurahs.length > 0 && (
+                  <div className="space-y-1">
+                    {filteredSurahs.slice(0, 10).map((s) => {
+                      const startPage = getSurahStartPage(s.id);
+                      const startJuz = getJuzForPage(startPage);
+                      return (
+                        <button
+                          key={s.id}
+                          onClick={() => { goToPage(startPage); setSearch(""); }}
+                          className="w-full flex items-center justify-between gap-3 p-3 rounded-2xl bg-card border border-border hover:border-primary/30 transition-all text-left"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <span className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center text-xs font-bold text-primary shrink-0">{s.id}</span>
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold text-foreground truncate">{s.transliteration}</p>
+                              <p className="text-xs text-muted-foreground font-amiri">{s.name} · {s.total_verses} {t.verses || "verses"}</p>
+                            </div>
+                          </div>
+                          <span className="text-[11px] text-muted-foreground shrink-0 tabular-nums">
+                            {lang === "ar" ? `ص ${startPage} · ج ${startJuz}` : `P.${startPage} · Juz ${startJuz}`}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {search && ayahSearchResults.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider px-1">
+                      {lang === "ar" ? "نتائج الآيات" : "Matching Ayahs"} ({ayahSearchResults.length})
+                    </p>
+                    {ayahSearchResults.map((res) => (
+                      <button
+                        key={`${res.surahId}:${res.ayah}`}
+                        type="button"
+                        onClick={() => {
+                          goToPage(res.page);
+                          setHighlightAyah({ surahId: res.surahId, ayah: res.ayah });
+                          setSearch("");
+                        }}
+                        className="w-full p-3.5 rounded-2xl bg-card border border-border hover:border-primary/35 transition-all text-right space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground" dir={lang === "ar" ? "rtl" : "ltr"}>
+                          <span className="font-semibold text-primary">
+                            {lang === "ar" ? res.surahName : res.transliteration} · {res.surahId}:{res.ayah}
+                          </span>
+                          <span className="tabular-nums">
+                            {lang === "ar" ? `صفحة ${res.page} · الجزء ${res.juz}` : `Page ${res.page} · Juz ${res.juz}`}
+                          </span>
                         </div>
+                        <p className="font-amiri text-base leading-relaxed text-foreground line-clamp-2" dir="rtl">
+                          {res.text}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {search && !pageJumpMatch && filteredSurahs.length === 0 && ayahSearchResults.length === 0 && (
+                  <p className="text-center text-sm text-muted-foreground py-8">{t.noLessonsFound || "No results found."}</p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ═══════════════════════════════════════════════════════════
+            MEMORIZATION
+        ═══════════════════════════════════════════════════════════ */}
+        {browseMode === "memorization" && (
+          <div className="pb-24">
+            <QuranMemorization />
+          </div>
+        )}
+
+        {/* ═══════════════════════════════════════════════════════════
+            OFFLINE DOWNLOADS MANAGER
+        ═══════════════════════════════════════════════════════════ */}
+        {browseMode === "downloads" && (
+          <QuranDownloadManager
+            quranData={quranData}
+            reciterId={audio.reciterId}
+            onSelectReciter={audio.setReciter}
+            isOnline={isOnline}
+            quranTextReady={quranOfflineReady}
+            onRefreshStatus={() => {
+              void isQuranTextCached().then(setQuranOfflineReady);
+              if (currentAudioScope) {
+                void isAudioScopeCached(currentAudioScope, quranData).then(setAudioScopeCached);
+              }
+            }}
+            pendingSyncCount={pendingSyncCount}
+            onSyncNow={() => {
+              if (!user?.uid) return;
+              void syncPendingQuranData(user.uid).then(({ synced, remaining }) => {
+                setPendingSyncCount(remaining);
+                if (synced > 0) {
+                  void loadBookmarksAndNotes();
+                  toast.success(lang === "ar" ? "تمت مزامنة البيانات" : "Quran data synced");
+                }
+              });
+            }}
+          />
+        )}
+
+        {/* ═══════════════════════════════════════════════════════════
+            BOOKMARKS & NOTES
+        ═══════════════════════════════════════════════════════════ */}
+        {browseMode === "bookmarks" && (
+          <div className="space-y-6 pb-24">
+            {/* Bookmarks section */}
+            <section>
+              <div className="flex items-center gap-2 mb-3">
+                <div className="w-8 h-8 rounded-xl bg-amber-500/15 flex items-center justify-center">
+                  <Bookmark size={16} className="text-amber-500" />
+                </div>
+                <h2 className="text-base font-bold text-foreground">{t.bookmarks || "Bookmarks"}</h2>
+                <span className="text-xs text-muted-foreground">({bookmarks.length})</span>
+              </div>
+              {!user ? (
+                <div className="card-elevated py-10 text-center text-sm text-muted-foreground">{t.loginToAccess || "Sign in to view bookmarks"}</div>
+              ) : bookmarkNoteLoading ? (
+                <div className="card-elevated py-10 text-center"><div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto" /></div>
+              ) : bookmarks.length === 0 ? (
+                <div className="card-elevated py-10 text-center text-sm text-muted-foreground">{t.noBookmarks || "No bookmarks yet."}</div>
+              ) : (
+                <div className="space-y-3">
+                  {bookmarks.map((b) => (
+                    <div key={b.id} className="card-elevated relative overflow-hidden">
+                      <div className="absolute top-0 left-0 w-1 h-full bg-amber-500 rounded-l-3xl" />
+                      <div className="pl-3 flex items-start justify-between gap-3">
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-bold text-primary mb-1 flex flex-wrap items-center gap-2">
+                            <span>{b.surahId}. {lang === "ar" ? b.surahName : b.surahTransliteration} · {t.ayah || "Ayah"} {b.ayah}</span>
+                            {b.label && (
+                              <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px]">
+                                {b.label}
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-lg font-amiri leading-loose text-foreground text-right line-clamp-2" dir="rtl">{b.textPreview}</p>
+                        </div>
+                        <button onClick={() => void toggleBookmark(b.surahId, b.ayah, b.textPreview, b.surahName, b.surahTransliteration)} className="p-2 rounded-xl text-destructive hover:bg-destructive/8 transition-colors shrink-0">
+                          <Trash2 size={15} />
+                        </button>
                       </div>
-                      <p className="text-base font-amiri text-muted-foreground leading-relaxed text-right line-clamp-1 mb-2" dir="rtl">{n.textPreview}</p>
-                      <div className="bg-primary/5 rounded-2xl p-3 border border-primary/10">
-                        <p className="text-xs text-foreground/80 leading-relaxed">{n.note}</p>
-                      </div>
-                      <div className="mt-2">
-                        <Button size="sm" variant="outline" className="rounded-xl h-8 text-xs" onClick={() => openAyahInReader(n.surahId, n.ayah)}>
+                      <div className="mt-3 flex gap-2 pl-3">
+                        <Button size="sm" variant="outline" className="rounded-xl h-8 text-xs" onClick={() => openAyahInReader(b.surahId, b.ayah)}>
                           <BookOpen size={13} className="mr-1.5" /> {t.openAyah || "Open"}
                         </Button>
                       </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        </div>
-      )}
+                  ))}
+                </div>
+              )}
+            </section>
 
-      {/* ═══════════════════════════════════════════════════════════
+            {/* Notes section */}
+            <section>
+              <div className="flex items-center gap-2 mb-3">
+                <div className="w-8 h-8 rounded-xl bg-primary/10 flex items-center justify-center">
+                  <StickyNote size={16} className="text-primary" />
+                </div>
+                <h2 className="text-base font-bold text-foreground">{t.notes || "Notes"}</h2>
+                <span className="text-xs text-muted-foreground">({notes.length})</span>
+              </div>
+              {bookmarkNoteLoading ? (
+                <div className="card-elevated py-10 text-center"><div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto" /></div>
+              ) : notes.length === 0 ? (
+                <div className="card-elevated py-10 text-center text-sm text-muted-foreground">{t.noNotes || "No notes yet."}</div>
+              ) : (
+                <div className="space-y-3">
+                  {notes.map((n) => (
+                    <div key={n.id} className="card-elevated relative overflow-hidden">
+                      <div className="absolute top-0 left-0 w-1 h-full bg-primary/60 rounded-l-3xl" />
+                      <div className="pl-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-xs font-bold text-primary mb-1">
+                            {n.surahId}. {lang === "ar" ? n.surahName : n.surahTransliteration} · {t.ayah || "Ayah"} {n.ayah}
+                          </p>
+                          <div className="flex gap-1 shrink-0">
+                            <button onClick={() => { openAyahInReader(n.surahId, n.ayah); setTimeout(() => openNoteEditor(n.surahId, n.ayah), 300); }} className="p-1.5 rounded-lg text-primary hover:bg-primary/10 transition-colors"><Pencil size={14} /></button>
+                            <button onClick={() => void handleDeleteNote(n.surahId, n.ayah)} className="p-1.5 rounded-lg text-destructive hover:bg-destructive/8 transition-colors"><Trash2 size={14} /></button>
+                          </div>
+                        </div>
+                        <p className="text-base font-amiri text-muted-foreground leading-relaxed text-right line-clamp-1 mb-2" dir="rtl">{n.textPreview}</p>
+                        <div className="bg-primary/5 rounded-2xl p-3 border border-primary/10">
+                          <p className="text-xs text-foreground/80 leading-relaxed">{n.note}</p>
+                        </div>
+                        <div className="mt-2">
+                          <Button size="sm" variant="outline" className="rounded-xl h-8 text-xs" onClick={() => openAyahInReader(n.surahId, n.ayah)}>
+                            <BookOpen size={13} className="mr-1.5" /> {t.openAyah || "Open"}
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* ═══════════════════════════════════════════════════════════
             SETTINGS
         ═══════════════════════════════════════════════════════════ */}
-      {browseMode === "settings" && (
-        <div className="space-y-4 pb-24">
-          <div className="card-elevated">
-            <h3 className="text-sm font-bold text-foreground mb-4 flex items-center gap-2">
-              <Type size={16} className="text-primary" />
-              {lang === "ar" ? "حجم الخط" : "Arabic Font Size"}
-            </h3>
-            <div className="flex gap-2 flex-wrap">
-              {(["sm", "md", "lg", "xl"] as FontSize[]).map((size) => (
+        {browseMode === "settings" && (
+          <div className="space-y-4 pb-24">
+            <div className="card-elevated">
+              <h3 className="text-sm font-bold text-foreground mb-4 flex items-center gap-2">
+                <Type size={16} className="text-primary" />
+                {lang === "ar" ? "حجم الخط" : "Arabic Font Size"}
+              </h3>
+              <div className="flex gap-2 flex-wrap">
+                {(["sm", "md", "lg", "xl"] as FontSize[]).map((size) => (
+                  <button
+                    key={size}
+                    onClick={() => setFontSize(size)}
+                    className={cn(
+                      "flex-1 py-3 rounded-2xl border text-sm font-bold transition-all",
+                      fontSize === size
+                        ? "bg-primary text-primary-foreground border-transparent"
+                        : "border-border text-muted-foreground hover:border-primary/30"
+                    )}
+                  >
+                    {FONT_SIZE_LABELS[size]}
+                  </button>
+                ))}
+              </div>
+              {/* Preview */}
+              <div className="mt-4 p-4 bg-secondary/40 rounded-2xl text-right" dir="rtl">
+                <p className={cn("font-amiri text-foreground leading-loose", FONT_SIZES[fontSize])}>
+                  بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ
+                </p>
+              </div>
+            </div>
+
+            <div className="card-elevated">
+              <h3 className="text-sm font-bold text-foreground mb-4 flex items-center gap-2">
+                <Moon size={16} className="text-primary" />
+                {lang === "ar" ? "وضع القراءة الليلي" : "Night Reading Mode"}
+              </h3>
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm text-foreground">{lang === "ar" ? "خلفية داكنة للقراءة الليلية" : "Dark background for night reading"}</p>
+                  <p className="text-xs text-muted-foreground">{lang === "ar" ? "يقلل إجهاد العينين في الإضاءة المنخفضة" : "Reduces eye strain in low light"}</p>
+                </div>
                 <button
-                  key={size}
-                  onClick={() => setFontSize(size)}
+                  onClick={() => setNightMode(!nightMode)}
                   className={cn(
-                    "flex-1 py-3 rounded-2xl border text-sm font-bold transition-all",
-                    fontSize === size
-                      ? "bg-primary text-primary-foreground border-transparent"
-                      : "border-border text-muted-foreground hover:border-primary/30"
+                    "relative w-12 h-6 rounded-full transition-colors",
+                    nightMode ? "bg-primary" : "bg-secondary border border-border"
                   )}
                 >
-                  {FONT_SIZE_LABELS[size]}
+                  <span className={cn("absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-background shadow-sm transition-transform", nightMode && "translate-x-6")} />
                 </button>
-              ))}
+              </div>
             </div>
-            {/* Preview */}
-            <div className="mt-4 p-4 bg-secondary/40 rounded-2xl text-right" dir="rtl">
-              <p className={cn("font-amiri text-foreground leading-loose", FONT_SIZES[fontSize])}>
-                بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ
-              </p>
-            </div>
-          </div>
 
-          <div className="card-elevated">
-            <h3 className="text-sm font-bold text-foreground mb-4 flex items-center gap-2">
-              <Moon size={16} className="text-primary" />
-              {lang === "ar" ? "وضع القراءة الليلي" : "Night Reading Mode"}
-            </h3>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-foreground">{lang === "ar" ? "خلفية داكنة للقراءة الليلية" : "Dark background for night reading"}</p>
-                <p className="text-xs text-muted-foreground">{lang === "ar" ? "يقلل إجهاد العينين في الإضاءة المنخفضة" : "Reduces eye strain in low light"}</p>
-              </div>
-              <button
-                onClick={() => setNightMode(!nightMode)}
-                className={cn(
-                  "relative w-12 h-6 rounded-full transition-colors",
-                  nightMode ? "bg-primary" : "bg-secondary border border-border"
-                )}
-              >
-                <span className={cn("absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-background shadow-sm transition-transform", nightMode && "translate-x-6")} />
-              </button>
-            </div>
-          </div>
-
-          <div className="card-elevated">
-            <h3 className="text-sm font-bold text-foreground mb-3 flex items-center gap-2">
-              <AlignCenter size={16} className="text-primary" />
-              {lang === "ar" ? "معلومات الصفحة" : "Page Information"}
-            </h3>
-            <div className="grid grid-cols-2 gap-3 text-sm">
-              <div className="bg-secondary/50 rounded-2xl p-3">
-                <p className="text-xs text-muted-foreground">{lang === "ar" ? "الصفحة الحالية" : "Current Page"}</p>
-                <p className="font-bold text-foreground text-lg">{currentPage} <span className="text-muted-foreground text-sm font-normal">/ 604</span></p>
-              </div>
-              <div className="bg-secondary/50 rounded-2xl p-3">
-                <p className="text-xs text-muted-foreground">{lang === "ar" ? "الجزء" : "Current Juz"}</p>
-                <p className="font-bold text-foreground text-lg">{currentJuz} <span className="text-muted-foreground text-sm font-normal">/ 30</span></p>
-              </div>
-              <div className="bg-secondary/50 rounded-2xl p-3">
-                <p className="text-xs text-muted-foreground">{lang === "ar" ? "الإشارات المرجعية" : "Bookmarks"}</p>
-                <p className="font-bold text-foreground text-lg">{bookmarks.length}</p>
-              </div>
-              <div className="bg-secondary/50 rounded-2xl p-3">
-                <p className="text-xs text-muted-foreground">{lang === "ar" ? "الملاحظات" : "Notes"}</p>
-                <p className="font-bold text-foreground text-lg">{notes.length}</p>
+            <div className="card-elevated">
+              <h3 className="text-sm font-bold text-foreground mb-3 flex items-center gap-2">
+                <AlignCenter size={16} className="text-primary" />
+                {lang === "ar" ? "معلومات الصفحة" : "Page Information"}
+              </h3>
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <div className="bg-secondary/50 rounded-2xl p-3">
+                  <p className="text-xs text-muted-foreground">{lang === "ar" ? "الصفحة الحالية" : "Current Page"}</p>
+                  <p className="font-bold text-foreground text-lg">{currentPage} <span className="text-muted-foreground text-sm font-normal">/ 604</span></p>
+                </div>
+                <div className="bg-secondary/50 rounded-2xl p-3">
+                  <p className="text-xs text-muted-foreground">{lang === "ar" ? "الجزء" : "Current Juz"}</p>
+                  <p className="font-bold text-foreground text-lg">{currentJuz} <span className="text-muted-foreground text-sm font-normal">/ 30</span></p>
+                </div>
+                <div className="bg-secondary/50 rounded-2xl p-3">
+                  <p className="text-xs text-muted-foreground">{lang === "ar" ? "الإشارات المرجعية" : "Bookmarks"}</p>
+                  <p className="font-bold text-foreground text-lg">{bookmarks.length}</p>
+                </div>
+                <div className="bg-secondary/50 rounded-2xl p-3">
+                  <p className="text-xs text-muted-foreground">{lang === "ar" ? "الملاحظات" : "Notes"}</p>
+                  <p className="font-bold text-foreground text-lg">{notes.length}</p>
+                </div>
               </div>
             </div>
-          </div>
 
-          <Button
-            variant="outline"
-            className="w-full rounded-2xl"
-            onClick={() => setBrowseMode("pages")}
-          >
-            <BookOpen size={16} className="mr-2" />
-            {lang === "ar" ? "العودة إلى القراءة" : "Back to Reading"}
-          </Button>
-        </div>
-      )}
-      {/* ── Bottom audio controls (sticky inside container, never covers content) ── */}
-      <QuranBottomControls
-        audio={{ ...audio, playlistLength: audioPlaylist.length }}
-        currentPage={currentPage}
-        totalPages={604}
-        onOpenSidebar={() => setIsSidebarOpen(true)}
-        onPrevPage={() => goToPage(currentPage - 1)}
-        onNextPage={() => goToPage(currentPage + 1)}
-      />
-    </div>
+            <Button
+              variant="outline"
+              className="w-full rounded-2xl"
+              onClick={() => setBrowseMode("pages")}
+            >
+              <BookOpen size={16} className="mr-2" />
+              {lang === "ar" ? "العودة إلى القراءة" : "Back to Reading"}
+            </Button>
+          </div>
+        )}
+        {/* ── Contextual Ayah Audio Player (triggered by Ayah long-press or Play) ── */}
+        <QuranBottomControls
+          audio={{ ...audio, playlistLength: audioPlaylist.length }}
+          currentPage={currentPage}
+          totalPages={604}
+          isOpen={browseMode === "pages" && (audioPlayerOpen || audio.isPlaying)}
+          isOnline={isOnline}
+          onDismiss={() => {
+            audio.stop();
+            setAudioPlayerOpen(false);
+          }}
+          onOpenDownloads={() => setBrowseMode("downloads")}
+          onOpenSidebar={() => setIsSidebarOpen(true)}
+          onPrevPage={() => goToPage(currentPage - 1)}
+          onNextPage={() => goToPage(currentPage + 1)}
+        />
+      </div>
     </div >
   );
 }
