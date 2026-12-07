@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "io.github.usamaawol.goldenakhira",
+      "sha256_cert_fingerprints": [
+        "D2:6C:2A:8B:7F:5A:7D:D3:AE:36:6E:58:C6:26:05:B2:2C:C8:19:C2:7B:54:8E:AC:1A:D3:E1:F5:AC:03:42:EC"
+      ]
+    }
+  }
+]
