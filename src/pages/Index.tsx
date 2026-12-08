@@ -108,7 +108,7 @@ export default function HomePage() {
           </div>
 
           {/* Islamic feature spotlight — responsive across mobile, tablet, desktop */}
-          <div data-tour="spotlight-features" className="grid grid-cols-6 sm:flex sm:flex-wrap gap-1.5 sm:gap-5 pb-1">
+          <div data-tour="spotlight-features" className="grid grid-cols-3 sm:flex sm:flex-wrap gap-3 sm:gap-5 pb-1">
             {FEATURES.map(({ icon: Icon, labelEn, labelAr, labelOm, labelAm, to, bg, iconColor }) => (
               <button
                 key={labelEn}

@@ -52,8 +52,9 @@ function draftFromEntry(entry: JournalEntry): Draft {
 }
 
 export default function JournalPage() {
-  const { user, loading: authLoading, loginWithGoogle } = useAuth();
+  const { user, loading: authLoading, googleAuthLoading, authError, clearAuthError, loginWithGoogle } = useAuth();
   const { t, lang, dir } = useLang();
+  const [signingIn, setSigningIn] = useState(false);
 
   const [entries, setEntries] = useState<JournalEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -278,8 +279,30 @@ export default function JournalPage() {
           <LockKeyhole size={28} className="text-primary mx-auto mb-3" />
           <h2 className="text-base font-semibold text-foreground">{t.loginRequired}</h2>
           <p className="text-sm text-muted-foreground leading-relaxed mt-2">{t.journalSignInNote}</p>
-          <Button className="mt-5 emerald-gradient-bg text-primary-foreground" onClick={() => void loginWithGoogle()}>
-            <LogIn size={16} className="me-2 rtl:rotate-180" /> {t.journalSignIn}
+          {authError && (
+            <p role="alert" className="text-xs text-destructive mt-3">
+              {authError}
+            </p>
+          )}
+          <Button
+            className="mt-5 emerald-gradient-bg text-primary-foreground"
+            disabled={signingIn || Boolean(googleAuthLoading)}
+            onClick={async () => {
+              clearAuthError?.();
+              setSigningIn(true);
+              try {
+                await loginWithGoogle();
+              } catch {
+                // AuthContext populates authError for display above
+              } finally {
+                setSigningIn(false);
+              }
+            }}
+          >
+            <LogIn size={16} className="me-2 rtl:rotate-180" />
+            {(signingIn || googleAuthLoading)
+              ? (lang === "ar" ? "جاري الاتصال..." : "Connecting...")
+              : t.journalSignIn}
           </Button>
         </section>
       ) : loadError ? (

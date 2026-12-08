@@ -52,6 +52,36 @@ interface GenericMagnetometer {
   removeEventListener: (type: string, listener: () => void) => void;
 }
 
+interface GenericAbsoluteOrientationSensor {
+  quaternion?: [number, number, number, number] | number[];
+  start: () => void;
+  stop: () => void;
+  addEventListener: (type: string, listener: () => void) => void;
+  removeEventListener: (type: string, listener: () => void) => void;
+}
+
+function readSavedQiblaCoords(): QiblaCoords | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem('last-location');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { lat?: unknown; lng?: unknown };
+    if (
+      typeof parsed.lat === 'number' &&
+      typeof parsed.lng === 'number' &&
+      Number.isFinite(parsed.lat) &&
+      Number.isFinite(parsed.lng) &&
+      Math.abs(parsed.lat) <= 90 &&
+      Math.abs(parsed.lng) <= 180
+    ) {
+      return { latitude: parsed.lat, longitude: parsed.lng };
+    }
+  } catch {
+    // Ignore malformed saved location
+  }
+  return null;
+}
+
 function hasRequestPermission(
   value: unknown,
 ): value is DeviceOrientationPermissionConstructor {
@@ -86,40 +116,51 @@ function getScreenOrientationAngle(): number {
   return window.screen?.orientation?.angle ?? 0;
 }
 
-export function useQibla(sensorTimeoutMs = 2200) {
+export function useQibla(sensorTimeoutMs = 3500) {
   const isOrientationSupported =
     typeof window !== 'undefined' && typeof window.DeviceOrientationEvent !== 'undefined';
   const requiresOrientationPermission =
     isOrientationSupported && hasRequestPermission(window.DeviceOrientationEvent);
 
-  const [coords, setCoords] = useState<QiblaCoords | null>(null);
-  const [state, setState] = useState<QiblaState>(() => ({
-    qiblaDirection: null,
-    relativeQiblaAngle: null,
-    unwrappedRoseRotation: 0,
-    unwrappedNeedleRotation: 0,
-    distanceKm: null,
-    compassHeading: null,
-    isAligned: false,
-    locationError: null,
-    sensorError: null,
-    isLoading: true,
-    isPermissionGranted: isOrientationSupported && !requiresOrientationPermission,
-    requiresOrientationPermission,
-    isSupported: isOrientationSupported,
-    hasLiveSensor: false,
-    sensorUnavailable: !isOrientationSupported,
-    needsCalibration: false,
-    sensorSource: null,
-  }));
+  const [initialSavedCoords] = useState<QiblaCoords | null>(() => readSavedQiblaCoords());
+  const [coords, setCoords] = useState<QiblaCoords | null>(initialSavedCoords);
+  const [state, setState] = useState<QiblaState>(() => {
+    const initialQibla = initialSavedCoords
+      ? calculateQibla(initialSavedCoords.latitude, initialSavedCoords.longitude)
+      : null;
+    const initialDist = initialSavedCoords
+      ? calculateDistanceToKaabaKm(initialSavedCoords.latitude, initialSavedCoords.longitude)
+      : null;
+    return {
+      qiblaDirection: initialQibla,
+      relativeQiblaAngle: initialQibla,
+      unwrappedRoseRotation: 0,
+      unwrappedNeedleRotation: initialQibla ?? 0,
+      distanceKm: initialDist,
+      compassHeading: null,
+      isAligned: false,
+      locationError: null,
+      sensorError: null,
+      isLoading: initialSavedCoords === null,
+      isPermissionGranted: isOrientationSupported && !requiresOrientationPermission,
+      requiresOrientationPermission,
+      isSupported: isOrientationSupported,
+      hasLiveSensor: false,
+      sensorUnavailable: !isOrientationSupported,
+      needsCalibration: false,
+      sensorSource: null,
+    };
+  });
 
   const absoluteActiveRef = useRef(false);
   const smoothedHeadingRef = useRef<number | null>(null);
   const unwrappedRoseRef = useRef(0);
-  const unwrappedNeedleRef = useRef(0);
-  const qiblaDirectionRef = useRef<number | null>(null);
+  const unwrappedNeedleRef = useRef(initialSavedCoords ? calculateQibla(initialSavedCoords.latitude, initialSavedCoords.longitude) : 0);
+  const qiblaDirectionRef = useRef<number | null>(initialSavedCoords ? calculateQibla(initialSavedCoords.latitude, initialSavedCoords.longitude) : null);
+  const hasCoordsRef = useRef<boolean>(initialSavedCoords !== null);
 
   const applyCoords = useCallback((latitude: number, longitude: number) => {
+    hasCoordsRef.current = true;
     setCoords({ latitude, longitude });
     const qibla = calculateQibla(latitude, longitude);
     const distanceKm = calculateDistanceToKaabaKm(latitude, longitude);
@@ -189,23 +230,53 @@ export function useQibla(sensorTimeoutMs = 2200) {
   );
 
   const requestLocation = useCallback(async () => {
-    setState((prev) => ({ ...prev, isLoading: true, locationError: null }));
+    const savedFallback = readSavedQiblaCoords();
+    setState((prev) => ({
+      ...prev,
+      isLoading: savedFallback === null && !hasCoordsRef.current,
+      locationError: null,
+    }));
+
+    const getPos = (highAccuracy: boolean, timeoutMs: number, maxAgeMs: number) =>
+      new Promise<GeolocationPosition>((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: highAccuracy,
+          timeout: timeoutMs,
+          maximumAge: maxAgeMs,
+        });
+      });
 
     try {
       if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
         throw new Error('Geolocation not supported');
       }
 
-      const position = await new Promise<GeolocationPosition>((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(resolve, reject, {
-          enableHighAccuracy: true,
-          timeout: 10000,
-          maximumAge: 30000,
-        });
-      });
+      let position: GeolocationPosition;
+      try {
+        position = await getPos(true, 10000, 60000);
+      } catch (firstErr: unknown) {
+        const firstCode =
+          typeof firstErr === 'object' && firstErr !== null && 'code' in firstErr
+            ? Number((firstErr as { code?: unknown }).code)
+            : 0;
+        if (firstCode === 1) throw firstErr;
+        position = await getPos(false, 10000, 300000);
+      }
 
-      applyCoords(position.coords.latitude, position.coords.longitude);
+      const { latitude, longitude } = position.coords;
+      if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
+        try {
+          localStorage.setItem('last-location', JSON.stringify({ lat: latitude, lng: longitude }));
+        } catch {
+          // Ignore storage restrictions
+        }
+        applyCoords(latitude, longitude);
+      }
     } catch (error: unknown) {
+      if (savedFallback) {
+        applyCoords(savedFallback.latitude, savedFallback.longitude);
+        return;
+      }
       setState((prev) => ({
         ...prev,
         isLoading: false,
@@ -276,6 +347,7 @@ export function useQibla(sensorTimeoutMs = 2200) {
 
     let receivedReading = false;
     let magnetometer: GenericMagnetometer | null = null;
+    let absSensor: GenericAbsoluteOrientationSensor | null = null;
 
     const handleAbsolute = (event: DeviceOrientationEvent) => {
       if (event.alpha === null) return;
@@ -312,9 +384,36 @@ export function useQibla(sensorTimeoutMs = 2200) {
     window.addEventListener('deviceorientationabsolute', handleAbsolute as EventListener, true);
     window.addEventListener('deviceorientation', handleOrientation, true);
 
-    // Optional Generic Sensor API Magnetometer fallback when DeviceOrientation has not fired
+    // Optional Generic Sensor API fallback (AbsoluteOrientationSensor -> Magnetometer)
     const timeoutId = window.setTimeout(() => {
       if (receivedReading) return;
+
+      const AbsOrientationCtor = (
+        window as unknown as {
+          AbsoluteOrientationSensor?: new (opts?: { frequency?: number; referenceFrame?: string }) => GenericAbsoluteOrientationSensor;
+        }
+      ).AbsoluteOrientationSensor;
+
+      if (typeof AbsOrientationCtor === 'function') {
+        try {
+          absSensor = new AbsOrientationCtor({ frequency: 15, referenceFrame: 'device' });
+          const onAbsReading = () => {
+            if (receivedReading || !absSensor?.quaternion || absSensor.quaternion.length < 4) return;
+            const [qx, qy, qz, qw] = absSensor.quaternion;
+            const sinyCosp = 2 * (qw * qz + qx * qy);
+            const cosyCosp = 1 - 2 * (qy * qy + qz * qz);
+            const yawDeg = (Math.atan2(sinyCosp, cosyCosp) * 180) / Math.PI;
+            const screenAngle = getScreenOrientationAngle();
+            const heading = normalizeAngle(-yawDeg + screenAngle);
+            applyHeading(heading, 'absolute', false);
+          };
+          absSensor.addEventListener('reading', onAbsReading);
+          absSensor.start();
+          return;
+        } catch {
+          // Fall through to Magnetometer fallback
+        }
+      }
 
       const MagnetometerCtor = (
         window as unknown as { Magnetometer?: new (opts?: { frequency?: number }) => GenericMagnetometer }
@@ -354,6 +453,7 @@ export function useQibla(sensorTimeoutMs = 2200) {
       window.removeEventListener('deviceorientationabsolute', handleAbsolute as EventListener, true);
       window.removeEventListener('deviceorientation', handleOrientation, true);
       try {
+        absSensor?.stop();
         magnetometer?.stop();
       } catch {
         // Ignore stop errors

@@ -20,9 +20,19 @@ const firebaseConfig = {
 /** Explicit opt-in only. Tests set VITE_USE_FIREBASE_EMULATORS=true for a demo project. */
 const emulatorMode = import.meta.env.VITE_USE_FIREBASE_EMULATORS === "true";
 
+const PRODUCTION_AUTH_HOSTS = new Set([
+  "goldenahkira.vercel.app",
+  "goldenakhirabuilder1.vercel.app",
+]);
+
+const resolvedAuthDomain =
+  typeof window !== "undefined" && PRODUCTION_AUTH_HOSTS.has(window.location.hostname)
+    ? window.location.host
+    : firebaseConfig.authDomain;
+
 const activeConfig = emulatorMode
   ? { ...firebaseConfig, projectId: "demo-goldenakhira", authDomain: "demo-goldenakhira.firebaseapp.com" }
-  : firebaseConfig;
+  : { ...firebaseConfig, authDomain: resolvedAuthDomain };
 
 const app = initializeApp(activeConfig);
 export const auth = getAuth(app);

@@ -28,6 +28,7 @@ describe('useQibla', () => {
   const originalScreen = window.screen;
 
   beforeEach(() => {
+    localStorage.clear();
     vi.useFakeTimers({ shouldAdvanceTime: true });
     Object.defineProperty(window, 'DeviceOrientationEvent', {
       configurable: true,
@@ -163,5 +164,71 @@ describe('useQibla', () => {
 
     expect(result.current.hasLiveSensor).toBe(false);
     expect(result.current.sensorUnavailable).toBe(true);
+  });
+
+  it('uses saved last-location fallback when geolocation is unavailable and falls back to network accuracy', async () => {
+    localStorage.setItem('last-location', JSON.stringify({ lat: 9.03, lng: 38.74 }));
+    const getCurrentPosition = vi
+      .fn()
+      .mockImplementationOnce((_s, error: PositionErrorCallback, opts: PositionOptions) => {
+        expect(opts.enableHighAccuracy).toBe(true);
+        error({ code: 2, message: 'Unavailable' } as GeolocationPositionError);
+      })
+      .mockImplementationOnce((_s, error: PositionErrorCallback, opts: PositionOptions) => {
+        expect(opts.enableHighAccuracy).toBe(false);
+        error({ code: 2, message: 'Unavailable' } as GeolocationPositionError);
+      });
+
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: {
+        getCurrentPosition,
+        watchPosition: vi.fn(() => 1),
+        clearWatch: vi.fn(),
+      },
+    });
+
+    const { result } = renderHook(() => useQibla(500));
+
+    await waitFor(() => {
+      expect(getCurrentPosition).toHaveBeenCalledTimes(2);
+    });
+
+    expect(result.current.coords).toEqual({ latitude: 9.03, longitude: 38.74 });
+    expect(result.current.qiblaDirection).not.toBeNull();
+    expect(result.current.locationError).toBeNull();
+  });
+
+  it('falls back to AbsoluteOrientationSensor when deviceorientation events do not fire', async () => {
+    mockGeolocationSuccess(51.5074, -0.1278);
+    let readingCb: (() => void) | null = null;
+    class MockAbsoluteOrientationSensor {
+      quaternion = [0, 0, 0, 1]; // yaw = 0 -> North (0°)
+      addEventListener = vi.fn((type: string, cb: () => void) => {
+        if (type === 'reading') readingCb = cb;
+      });
+      removeEventListener = vi.fn();
+      start = vi.fn(() => {
+        readingCb?.();
+      });
+      stop = vi.fn();
+    }
+    Object.defineProperty(window, 'AbsoluteOrientationSensor', {
+      configurable: true,
+      value: MockAbsoluteOrientationSensor,
+    });
+
+    const { result } = renderHook(() => useQibla(100));
+    await waitFor(() => expect(result.current.coords).not.toBeNull());
+
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+
+    expect(result.current.hasLiveSensor).toBe(true);
+    expect(result.current.sensorSource).toBe('absolute');
+    expect(result.current.compassHeading).toBe(0);
+
+    delete (window as unknown as { AbsoluteOrientationSensor?: unknown }).AbsoluteOrientationSensor;
   });
 });

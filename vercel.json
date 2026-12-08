@@ -1,7 +1,11 @@
 {
   "rewrites": [
     {
-      "source": "/((?!api/|assets/|audio/|\\.well-known/|sw\\.js$|manifest\\.json$|quran-text\\.json$|favicon\\.ico$|favicon\\.svg$|icon-.*\\.png$|apple-touch-icon\\.png$|logo\\.jpg$|robots\\.txt$|placeholder\\.svg$).*)",
+      "source": "/__/auth/(.*)",
+      "destination": "https://faithapp-e701c.firebaseapp.com/__/auth/$1"
+    },
+    {
+      "source": "/((?!api/|__/auth/|assets/|audio/|\\.well-known/|sw\\.js$|manifest\\.json$|quran-text\\.json$|favicon\\.ico$|favicon\\.svg$|icon-.*\\.png$|apple-touch-icon\\.png$|logo\\.jpg$|robots\\.txt$|placeholder\\.svg$).*)",
       "destination": "/index.html"
     }
   ],
