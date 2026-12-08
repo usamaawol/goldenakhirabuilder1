@@ -16,6 +16,9 @@ export interface UserData {
 export interface AuthContextType {
   user: User | null;
   loading: boolean;
+  googleAuthLoading?: boolean;
+  authError?: string | null;
+  clearAuthError?: () => void;
   userData: UserData | null;
   loginWithGoogle: () => Promise<void>;
   signInWithEmail: (email: string, pass: string) => Promise<void>;
@@ -26,6 +29,9 @@ export interface AuthContextType {
 export const AuthContext = createContext<AuthContextType>({
   user: null,
   loading: true,
+  googleAuthLoading: false,
+  authError: null,
+  clearAuthError: () => {},
   userData: null,
   loginWithGoogle: async () => {},
   signInWithEmail: async () => {},

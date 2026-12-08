@@ -1,4 +1,5 @@
-import { Volume2, VolumeX, Bell, Download, CheckCircle2, Play } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { Volume2, VolumeX, Bell, Download, CheckCircle2, MapPin } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAzan } from '@/contexts/azanContext';
 import { useLang } from '@/contexts/langContext';
@@ -20,6 +21,66 @@ import { cn } from '@/lib/utils';
 
 const PRAYER_IDS: PrayerId[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 
+export function isAndroidTwaEnvironment(): boolean {
+  if (typeof window === 'undefined') return false;
+  const referrer = typeof document !== 'undefined' ? document.referrer : '';
+  if (referrer.startsWith('android-app://')) return true;
+  try {
+    if (sessionStorage.getItem('golden-akhira-twa-session') === '1') return true;
+  } catch {
+    // Ignore storage restrictions
+  }
+  const isStandalone =
+    Boolean(window.matchMedia?.('(display-mode: standalone)')?.matches) ||
+    Boolean(window.matchMedia?.('(display-mode: fullscreen)')?.matches);
+  return isStandalone && /Android/i.test(navigator.userAgent || '');
+}
+
+export function buildAndroidAzanSettingsUrl(
+  enabled: boolean,
+  prayers: Record<PrayerId, boolean>,
+  volume: number,
+): string {
+  let lat = 21.4225;
+  let lng = 39.8262;
+  let method = 'MuslimWorldLeague';
+  let madhab = 'Shafi';
+
+  try {
+    const locRaw = localStorage.getItem('last-location');
+    const loc = locRaw ? JSON.parse(locRaw) : null;
+    if (typeof loc?.lat === 'number') lat = loc.lat;
+    if (typeof loc?.lng === 'number') lng = loc.lng;
+  } catch {
+    // Use default coordinates
+  }
+
+  try {
+    const psRaw = localStorage.getItem('prayer-settings');
+    const ps = psRaw ? JSON.parse(psRaw) : null;
+    if (typeof ps?.method === 'string' && ps.method) method = ps.method;
+    if (typeof ps?.madhab === 'string' && ps.madhab) madhab = ps.madhab;
+  } catch {
+    // Use default calculation settings
+  }
+
+  let mask = 0;
+  PRAYER_IDS.forEach((id, idx) => {
+    if (prayers[id]) mask |= 1 << idx;
+  });
+
+  const params = new URLSearchParams({
+    lat: String(lat),
+    lng: String(lng),
+    method,
+    madhab,
+    enabled: enabled ? '1' : '0',
+    prayers: String(mask),
+    volume: String(volume),
+  });
+  return `goldenakhira://azan-sync?${params.toString()}`;
+}
+
 export default function AzanSettingsPanel() {
   const { t, lang, dir } = useLang();
   const { permission, supported, requestPermission } = useNotifications();
@@ -27,7 +88,6 @@ export default function AzanSettingsPanel() {
     settings,
     updateSettings,
     state,
-    playTestAzan,
     silenceAzan,
     unlockAudio,
     setVolume,
@@ -35,6 +95,41 @@ export default function AzanSettingsPanel() {
     isCachingAudio,
     cacheCurrentAudio,
   } = useAzan();
+
+  const inTwa = isAndroidTwaEnvironment();
+  const lastDispatchedUrlRef = useRef<string>('');
+  const didMountRef = useRef(false);
+
+  const hasSavedLocation = (() => {
+    try {
+      const raw = localStorage.getItem('last-location');
+      const parsed = raw ? JSON.parse(raw) : null;
+      return typeof parsed?.lat === 'number' && typeof parsed?.lng === 'number';
+    } catch {
+      return false;
+    }
+  })();
+
+  const updateNativeAzanState = (enabled: boolean, prayers: Record<PrayerId, boolean>, volume: number) => {
+    if (!isAndroidTwaEnvironment()) return;
+    const url = buildAndroidAzanSettingsUrl(enabled, prayers, volume);
+    if (lastDispatchedUrlRef.current === url) return;
+    lastDispatchedUrlRef.current = url;
+    window.location.href = url;
+  };
+
+  // Automatically update native Android alarms when Azan settings change while enabled
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    if (!inTwa || !settings.azanEnabled) return;
+    const timer = window.setTimeout(() => {
+      updateNativeAzanState(true, settings.prayers, settings.volume);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [inTwa, settings.azanEnabled, settings.prayers, settings.volume]);
 
   const handleEnableAudio = async () => {
     const ok = await unlockAudio();
@@ -86,8 +181,41 @@ export default function AzanSettingsPanel() {
           id="azan-auto-toggle"
           data-testid="azan-auto-switch"
           checked={settings.azanEnabled}
-          onCheckedChange={(checked) => updateSettings((prev) => ({ ...prev, azanEnabled: checked }))}
+          onCheckedChange={(checked) => {
+            updateSettings((prev) => ({ ...prev, azanEnabled: checked }));
+            updateNativeAzanState(checked, settings.prayers, settings.volume);
+          }}
         />
+      </div>
+
+      {/* Location & Device Permission Status */}
+      <div
+        data-testid="azan-permission-status"
+        className="rounded-xl border border-border bg-card p-3 space-y-2"
+      >
+        <p className="text-xs font-bold text-foreground">
+          {lang === 'ar' ? 'حالة الموقع والأذونات' : 'Location & Permission Status'}
+        </p>
+        <div className="space-y-1.5 text-xs text-muted-foreground">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5 text-primary" />
+              {lang === 'ar' ? 'الموقع الجغرافي' : 'Location'}
+            </span>
+            <span className="font-semibold text-foreground">
+              {hasSavedLocation ? (lang === 'ar' ? 'جاهز' : 'Ready') : (lang === 'ar' ? 'يحتاج إلى ضبط' : 'Needs attention')}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5">
+              <Bell className="w-3.5 h-3.5 text-primary" />
+              {lang === 'ar' ? 'إشعارات الصلاة' : 'Notifications'}
+            </span>
+            <span className="font-semibold text-foreground">
+              {permission === 'granted' ? (lang === 'ar' ? 'جاهز' : 'Ready') : (lang === 'ar' ? 'يحتاج إلى ضبط' : 'Needs attention')}
+            </span>
+          </div>
+        </div>
       </div>
 
       {/* Enable / Disable Prayer Notifications */}
@@ -272,79 +400,20 @@ export default function AzanSettingsPanel() {
         />
       </div>
 
-      {/* Test / Silence Actions */}
-      <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          data-testid="test-azan-button"
-          onClick={() => void playTestAzan()}
-          className="flex-1 emerald-gradient-bg text-ivory rounded-xl font-semibold"
-        >
-          <Play className="w-4 h-4 mr-1.5" />
-          {lang === 'ar' ? 'تجربة أذان مكة' : 'Test Azan'}
-        </Button>
-        {state.status !== 'idle' && (
+      {/* Silence Azan when playing */}
+      {state.status !== 'idle' && (
+        <div className="flex">
           <Button
             type="button"
             variant="destructive"
             onClick={silenceAzan}
-            className="rounded-xl font-semibold"
+            className="w-full rounded-xl font-semibold"
           >
             <VolumeX className="w-4 h-4 mr-1.5" />
             {lang === 'ar' ? 'إيقاف الأذان' : 'Silence Azan'}
           </Button>
-        )}
-      </div>
-
-      {/* Native Android Background Azan Sync */}
-      <div className="rounded-xl border border-primary/20 bg-primary/5 p-3 space-y-2">
-        <p className="text-xs font-semibold text-foreground">
-          {lang === 'ar'
-            ? 'أذان أندرويد في الخلفية (بدون إنترنت)'
-            : 'Android Native Background Azan (Offline)'}
-        </p>
-        <p className="text-[11px] text-muted-foreground leading-relaxed">
-          {lang === 'ar'
-            ? 'في تطبيق أندرويد، قم بمزامنة موقعك وإعدادات الأذان مع نظام المنبهات الأصلي ليعمل الأذان حتى عند قفل الشاشة أو إغلاق التطبيق.'
-            : 'In the Android app, sync your location and Azan settings to native Android alarms so Azan plays reliably even when the screen is off or the app is closed.'}
-        </p>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            try {
-              const locRaw = localStorage.getItem('last-location');
-              const loc = locRaw ? JSON.parse(locRaw) : null;
-              const lat = typeof loc?.lat === 'number' ? loc.lat : 21.4225;
-              const lng = typeof loc?.lng === 'number' ? loc.lng : 39.8262;
-              const psRaw = localStorage.getItem('prayer-settings');
-              const ps = psRaw ? JSON.parse(psRaw) : null;
-              const method = typeof ps?.method === 'string' ? ps.method : 'MuslimWorldLeague';
-              const madhab = typeof ps?.madhab === 'string' ? ps.madhab : 'Shafi';
-              let mask = 0;
-              PRAYER_IDS.forEach((id, idx) => {
-                if (settings.prayers[id]) mask |= 1 << idx;
-              });
-              const params = new URLSearchParams({
-                lat: String(lat),
-                lng: String(lng),
-                method,
-                madhab,
-                enabled: settings.azanEnabled ? '1' : '0',
-                prayers: String(mask),
-                volume: String(settings.volume),
-              });
-              window.location.href = `goldenakhira://azan-sync?${params.toString()}`;
-            } catch {
-              window.location.href = 'goldenakhira://azan-settings';
-            }
-          }}
-          className="w-full rounded-xl font-semibold text-xs"
-        >
-          <Bell className="w-3.5 h-3.5 mr-1.5" />
-          {lang === 'ar' ? 'مزامنة وإعداد أذان أندرويد' : 'Sync & Configure Android Azan'}
-        </Button>
-      </div>
+        </div>
+      )}
     </div>
   );
 }

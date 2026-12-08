@@ -1,6 +1,6 @@
 {
   "packageId": "io.github.usamaawol.goldenakhira",
-  "host": "goldenakhirabuilder1.vercel.app",
+  "host": "goldenahkira.vercel.app",
   "name": "Golden Ahkira",
   "launcherName": "GoldenAhkira",
   "display": "standalone",
@@ -13,8 +13,8 @@
   "backgroundColor": "#0A362B",
   "enableNotifications": true,
   "startUrl": "/",
-  "iconUrl": "https://goldenakhirabuilder1.vercel.app/icon-512.png",
-  "maskableIconUrl": "https://goldenakhirabuilder1.vercel.app/icon-maskable-512.png",
+  "iconUrl": "https://goldenahkira.vercel.app/icon-512.png",
+  "maskableIconUrl": "https://goldenahkira.vercel.app/icon-maskable-512.png",
   "splashScreenFadeOutDuration": 300,
   "signingKey": {
     "path": "/home/usama/Downloads/goldenakhirabuilder1-main/android/android.keystore",
@@ -26,18 +26,18 @@
     {
       "name": "Azkar",
       "shortName": "Azkar",
-      "url": "https://goldenakhirabuilder1.vercel.app/azkar",
-      "chosenIconUrl": "https://goldenakhirabuilder1.vercel.app/icon-192.png"
+      "url": "https://goldenahkira.vercel.app/azkar",
+      "chosenIconUrl": "https://goldenahkira.vercel.app/icon-192.png"
     },
     {
       "name": "Quran",
       "shortName": "Quran",
-      "url": "https://goldenakhirabuilder1.vercel.app/quran",
-      "chosenIconUrl": "https://goldenakhirabuilder1.vercel.app/icon-192.png"
+      "url": "https://goldenahkira.vercel.app/quran",
+      "chosenIconUrl": "https://goldenahkira.vercel.app/icon-192.png"
     }
   ],
   "generatorApp": "bubblewrap-cli",
-  "webManifestUrl": "https://goldenakhirabuilder1.vercel.app/manifest.json",
+  "webManifestUrl": "https://goldenahkira.vercel.app/manifest.json",
   "fallbackType": "customtabs",
   "features": {},
   "alphaDependencies": {
@@ -46,7 +46,7 @@
   "enableSiteSettingsShortcut": true,
   "isChromeOSOnly": false,
   "isMetaQuest": false,
-  "fullScopeUrl": "https://goldenakhirabuilder1.vercel.app/",
+  "fullScopeUrl": "https://goldenahkira.vercel.app/",
   "minSdkVersion": 24,
   "orientation": "portrait-primary",
   "fingerprints": [],

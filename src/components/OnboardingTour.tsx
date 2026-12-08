@@ -266,8 +266,8 @@ export default function OnboardingTour() {
                 </h2>
                 <p className="text-xs text-ivory/75">
                   {isAr
-                    ? 'فعّل هذه الأذونات للحصول على مواقيت الصلاة والأذان بدقة'
-                    : 'Allow these permissions for accurate prayer times, Qibla, and Azan alerts'}
+                    ? 'مرحباً بك في غولدن آخرة. لنجهّز هاتفك للحصول على مواقيت صلاة دقيقة وتنبيهات أذان موثوقة.'
+                    : "Welcome to Golden Ahkira. Let's prepare your phone so you receive accurate prayer times and reliable Azan notifications."}
                 </p>
               </div>
             </div>

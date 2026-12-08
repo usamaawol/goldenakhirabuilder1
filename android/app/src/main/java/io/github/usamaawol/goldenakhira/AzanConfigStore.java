@@ -13,6 +13,8 @@ public final class AzanConfigStore {
     private static final String KEY_PRAYERS_MASK = "prayers_mask";
     private static final String KEY_VOLUME = "volume";
     private static final String KEY_LAST_FIRED_KEY = "last_fired_key";
+    private static final String KEY_ONBOARDING_COMPLETED = "onboarding_completed";
+    private static final String KEY_MANUAL_LOCATION_CONFIRMED = "manual_location_confirmed";
 
     // Default Makkah coordinates if user hasn't synced yet
     public static final double DEFAULT_LAT = 21.4225;
@@ -69,6 +71,22 @@ public final class AzanConfigStore {
 
     public static void setLastFiredKey(Context context, String key) {
         prefs(context).edit().putString(KEY_LAST_FIRED_KEY, key).apply();
+    }
+
+    public static boolean isOnboardingCompleted(Context context) {
+        return prefs(context).getBoolean(KEY_ONBOARDING_COMPLETED, false);
+    }
+
+    public static void setOnboardingCompleted(Context context, boolean completed) {
+        prefs(context).edit().putBoolean(KEY_ONBOARDING_COMPLETED, completed).apply();
+    }
+
+    public static boolean isManualLocationConfirmed(Context context) {
+        return prefs(context).getBoolean(KEY_MANUAL_LOCATION_CONFIRMED, false);
+    }
+
+    public static void setManualLocationConfirmed(Context context, boolean confirmed) {
+        prefs(context).edit().putBoolean(KEY_MANUAL_LOCATION_CONFIRMED, confirmed).apply();
     }
 
     public static void saveConfig(

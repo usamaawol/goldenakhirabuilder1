@@ -102,19 +102,47 @@ export function usePrayerTimes(options: { autoFetchLocation?: boolean } = {}) {
     }
     setIsLoading(true);
     setError(null);
-    try {
-      const position = await new Promise<GeolocationPosition>((resolve, reject) => {
+
+    const getPos = (highAccuracy: boolean, timeoutMs: number, maxAgeMs: number) =>
+      new Promise<GeolocationPosition>((resolve, reject) => {
         navigator.geolocation.getCurrentPosition(resolve, reject, {
-          enableHighAccuracy: false,
-          timeout: 15000,
-          maximumAge: 300000,
+          enableHighAccuracy: highAccuracy,
+          timeout: timeoutMs,
+          maximumAge: maxAgeMs,
         });
       });
+
+    const isValidCoords = (lat: number, lng: number) =>
+      Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+
+    try {
+      let position: GeolocationPosition;
+      try {
+        // Prefer actual GPS fix first
+        position = await getPos(true, 12000, 60000);
+      } catch (firstErr: unknown) {
+        const firstCode =
+          typeof firstErr === 'object' && firstErr !== null && 'code' in firstErr
+            ? Number((firstErr as { code?: unknown }).code)
+            : 0;
+        if (firstCode === 1) {
+          throw firstErr;
+        }
+        // Fallback to network/cached location when GPS fix is unavailable or times out
+        position = await getPos(false, 10000, 300000);
+      }
+
+      const { latitude, longitude } = position.coords;
+      if (!isValidCoords(latitude, longitude)) {
+        setError('Could not read valid coordinates. Using your saved city.');
+        return;
+      }
+
       setLocationPermission('granted');
       setLocationSource('gps');
       setLocation({
-        lat: position.coords.latitude,
-        lng: position.coords.longitude,
+        lat: latitude,
+        lng: longitude,
       });
     } catch (err: unknown) {
       const code =
@@ -123,11 +151,11 @@ export function usePrayerTimes(options: { autoFetchLocation?: boolean } = {}) {
           : 0;
       if (code === 1) {
         setLocationPermission('denied');
-        setError('Location access denied. Please allow location or select your city.');
+        setError('Location permission is turned off. Using your saved city.');
       } else if (code === 3) {
-        setError('GPS timed out. Using your saved or selected city.');
+        setError('Location request timed out. Using your saved city.');
       } else {
-        setError('GPS unavailable. Using your saved or selected city.');
+        setError('Location services are currently unavailable. Using your saved city.');
       }
     } finally {
       setIsLoading(false);

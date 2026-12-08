@@ -73,7 +73,7 @@ public final class AzanScheduler {
             if (alarmPi == null) continue;
 
             if (canScheduleExact(am)) {
-                Intent showIntent = new Intent(context, AzanSettingsActivity.class);
+                Intent showIntent = new Intent(context, LauncherActivity.class);
                 PendingIntent showPi = PendingIntent.getActivity(
                         context,
                         REQUEST_CODE_BASE + 100 + i,

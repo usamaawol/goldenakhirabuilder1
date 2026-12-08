@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { MapPin, Settings2, Clock, RefreshCw, ChevronRight, Globe, Info } from 'lucide-react';
+import { MapPin, Settings2, Clock, RefreshCw, Info, X } from 'lucide-react';
 import { usePrayerTimes } from '@/hooks/usePrayerTimes';
 import { useLang } from '@/contexts/langContext';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -17,8 +17,6 @@ const PrayerTimesDisplay: React.FC = () => {
   const { t, lang } = useLang();
   const {
     location,
-    locationPermission,
-    locationSource,
     settings,
     setSettings,
     reminderSettings,
@@ -33,6 +31,7 @@ const PrayerTimesDisplay: React.FC = () => {
   } = usePrayerTimes();
 
   const [showSettings, setShowSettings] = useState(false);
+  const [noticeDismissed, setNoticeDismissed] = useState(false);
   const deviceTimezone = typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : '';
 
   const prayers = prayerTimes ? [
@@ -55,40 +54,6 @@ const PrayerTimesDisplay: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Location Access Prompt when GPS is not granted or location is missing */}
-      {(!location || error || (locationPermission !== 'granted' && locationSource !== 'manual')) && (
-        <div className="rounded-3xl border border-gold-premium/35 bg-card p-4 sm:p-5 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-start gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                <MapPin className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-foreground">
-                  {lang === 'ar'
-                    ? 'فعّل الموقع الجغرافي لمواقيت صلاة دقيقة'
-                    : 'Allow Location for Accurate Prayer Times'}
-                </p>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  {lang === 'ar'
-                    ? 'يتم حساب مواقيت الصلاة تلقائياً حسب موقعك الجغرافي ومنطقتك الزمنية.'
-                    : 'Prayer times are detected automatically from your GPS location and timezone.'}
-                </p>
-              </div>
-            </div>
-            <Button
-              type="button"
-              size="sm"
-              onClick={refreshLocation}
-              className="rounded-xl bg-emerald-deep text-ivory hover:bg-emerald-deep/90 shrink-0 gap-1.5"
-            >
-              <MapPin className="w-3.5 h-3.5 text-gold-premium" />
-              {lang === 'ar' ? 'السماح بالموقع' : 'Allow Location'}
-            </Button>
-          </div>
-        </div>
-      )}
-
       {/* Next Prayer Countdown Card */}
       {nextPrayer && (
         <motion.div
@@ -274,10 +239,27 @@ const PrayerTimesDisplay: React.FC = () => {
         </CardContent>
       </Card>
 
-      {error && (
-        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-start gap-3">
-          <Info className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-          <p className="text-sm text-amber-800">{error}</p>
+      {error && !noticeDismissed && (
+        <div
+          data-testid="location-fallback-notice"
+          className="flex items-center justify-between gap-2 rounded-2xl bg-secondary/70 border border-border px-3.5 py-2 text-xs text-muted-foreground"
+        >
+          <span className="inline-flex items-center gap-2 min-w-0">
+            <Info className="w-3.5 h-3.5 text-primary shrink-0" />
+            <span className="truncate">
+              {lang === 'ar'
+                ? 'يتم استخدام المدينة المحفوظة. تفعيل الموقع يحسّن الدقة.'
+                : 'Using saved city. Enabling location improves accuracy.'}
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setNoticeDismissed(true)}
+            aria-label={lang === 'ar' ? 'إغلاق' : 'Dismiss'}
+            className="p-1 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
     </div>

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { useAuth } from "@/contexts/authContext";
 import { useLang } from "@/contexts/langContext";
@@ -10,13 +10,38 @@ import { useNavigate } from "react-router-dom";
 
 export default function AuthPage() {
   const { t, lang, dir } = useLang();
-  const { signInWithEmail, signUpWithEmail, loginWithGoogle } = useAuth();
+  const { user, signInWithEmail, signUpWithEmail, loginWithGoogle, googleAuthLoading, authError, clearAuthError } = useAuth();
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (user) {
+      navigate("/", { replace: true });
+    }
+  }, [user, navigate]);
+
+  useEffect(() => {
+    if (authError) {
+      toast.error(authError);
+    }
+  }, [authError]);
+
+  const handleGoogleSignIn = async () => {
+    if (loading || googleAuthLoading) return;
+    clearAuthError?.();
+    setLoading(true);
+    try {
+      await loginWithGoogle();
+    } catch {
+      // AuthContext stores the mapped error in authError, which triggers a single toast above
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -138,7 +163,9 @@ export default function AuthPage() {
           <Button
             type="button"
             variant="outline"
-            onClick={loginWithGoogle}
+            disabled={loading || Boolean(googleAuthLoading)}
+            onClick={() => void handleGoogleSignIn()}
+            data-testid="google-signin-button"
             className="w-full h-12 rounded-2xl border-border bg-secondary/40 hover:bg-secondary flex items-center justify-center gap-3 font-semibold"
           >
             <svg viewBox="0 0 24 24" className="w-5 h-5" fill="currentColor">
@@ -147,8 +174,15 @@ export default function AuthPage() {
               <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
               <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
             </svg>
-            {t.signInWithGoogle || "Sign in with Google"}
+            {(loading || googleAuthLoading)
+              ? tr(lang, { en: "Connecting to Google...", ar: "جاري الاتصال بجوجل...", om: "Google waliin walqunnamsiisaa...", am: "ከGoogle ጋር በመገናኘት ላይ..." })
+              : (t.signInWithGoogle || "Sign in with Google")}
           </Button>
+          {authError && (
+            <p role="alert" className="text-xs text-destructive text-center">
+              {authError}
+            </p>
+          )}
 
           <button
             type="button"

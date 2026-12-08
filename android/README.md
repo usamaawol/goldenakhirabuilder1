@@ -1,6 +1,6 @@
 # Golden Ahkira — Android TWA Project
 
-Android Trusted Web Activity (TWA) project for **Golden Ahkira**, initialized with **Bubblewrap 1.28.1** from the live production PWA manifest (`https://goldenakhirabuilder1.vercel.app/manifest.json`).
+Android Trusted Web Activity (TWA) project for **Golden Ahkira**, initialized with **Bubblewrap 1.28.1** from the live production PWA manifest (`https://goldenahkira.vercel.app/manifest.json`).
 
 > **Status:** Initialized (`Phase 2.2`). Ready for Phase 2.3 (upload keystore / Play App Signing coordination, `assetlinks.json`, and signed AAB build).
 
@@ -11,12 +11,12 @@ Android Trusted Web Activity (TWA) project for **Golden Ahkira**, initialized wi
 | Application ID (`packageId`) | `io.github.usamaawol.goldenakhira` |
 | App Name (`name`) | `Golden Ahkira` |
 | Launcher Name (`launcherName`) | `GoldenAhkira` |
-| Production Host (`host`) | `goldenakhirabuilder1.vercel.app` |
+| Production Host (`host`) | `goldenahkira.vercel.app` |
 | Start URL (`startUrl`) | `/` |
 | Display / Orientation | `standalone` / `portrait-primary` |
 | Theme / Background Color | `#0A362B` / `#0A362B` |
-| Launcher Icon (`iconUrl`) | `https://goldenakhirabuilder1.vercel.app/icon-512.png` |
-| Maskable Icon (`maskableIconUrl`) | `https://goldenakhirabuilder1.vercel.app/icon-maskable-512.png` |
+| Launcher Icon (`iconUrl`) | `https://goldenahkira.vercel.app/icon-512.png` |
+| Maskable Icon (`maskableIconUrl`) | `https://goldenahkira.vercel.app/icon-maskable-512.png` |
 | Shortcuts | `Azkar` (`/azkar`), `Quran` (`/quran`) |
 | Compile / Target / Min SDK | `36` / `36` / `24` |
 
@@ -52,6 +52,6 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk ANDROID_HOME=/home/usama/Android/Sdk ./gr
 ## 5. Native Offline Azan & Full-Screen TWA Verification
 
 - **Native Offline Azan:** Implemented in `AzanConfigStore.java`, `PrayerTimeCalculator.java`, `AzanScheduler.java`, `AzanAlarmReceiver.java`, `AzanPlaybackService.java`, `BootReceiver.java`, and `AzanSettingsActivity.java` using bundled `res/raw/makkah_azan.mp3`. Synced from the web app via `goldenakhira://azan-sync`.
-- **Full-Screen TWA (`assetlinks.json`):** The app bar appears until `https://goldenakhirabuilder1.vercel.app/.well-known/assetlinks.json` serves the matching signing SHA-256 fingerprint for `io.github.usamaawol.goldenakhira`.
+- **Full-Screen TWA (`assetlinks.json`):** The app bar appears until `https://goldenahkira.vercel.app/.well-known/assetlinks.json` serves the matching signing SHA-256 fingerprint for `io.github.usamaawol.goldenakhira`.
   - For **local debug** testing only: inspect `~/.android/debug.keystore` with `keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android`.
   - For **Play Store production**: use the **Play App Signing SHA-256 fingerprint** from Google Play Console.
