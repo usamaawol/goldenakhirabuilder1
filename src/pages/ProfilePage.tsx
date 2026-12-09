@@ -1,8 +1,9 @@
 import { motion } from "framer-motion";
 import {
   User, LogOut, Share2, Copy, Check, Globe, ChevronRight, Edit2, X,
-  Bell, ShieldCheck, Moon, Sun, Info, Trash2,
+  Bell, Compass, ShieldCheck, Moon, Sun, Info, Trash2,
 } from "lucide-react";
+import { triggerAppTour } from "@/lib/onboarding";
 import { useAuth } from "@/contexts/authContext";
 import { useLang } from "@/contexts/langContext";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -417,6 +418,37 @@ export default function ProfilePage() {
               <div>
                 <p className="text-sm font-semibold text-foreground">{t.notifications}</p>
                 <p className="text-[10px] text-muted-foreground">{t.notificationSettingsHelp}</p>
+              </div>
+            </div>
+            <ChevronRight size={16} className={`text-muted-foreground ${lang === "ar" ? "rotate-180" : ""}`} />
+          </button>
+
+          {/* Restart Guided Tour */}
+          <button
+            type="button"
+            onClick={triggerAppTour}
+            data-testid="restart-guided-tour-btn"
+            className="w-full flex items-center justify-between gap-3 py-3 text-left"
+          >
+            <div className="flex items-center gap-3">
+              <Compass size={18} className="text-primary" />
+              <div>
+                <p className="text-sm font-semibold text-foreground">
+                  {tr(lang, {
+                    en: "Guided App Tour",
+                    ar: "جولة التطبيق التفاعلية",
+                    om: "Daawwannaa Appii",
+                    am: "የመተግበሪያ ጉብኝት",
+                  })}
+                </p>
+                <p className="text-[10px] text-muted-foreground">
+                  {tr(lang, {
+                    en: "Replay the 12-step walkthrough of Golden Ahkira",
+                    ar: "أعد تشغيل الجولة التعريفية المكونة من 12 خطوة",
+                    om: "Daawwannaa tarkaanfii 12 irra deebi'i",
+                    am: "የ12-ደረጃ የመተግበሪያ ጉብኝቱን እንደገና ይጀምሩ",
+                  })}
+                </p>
               </div>
             </div>
             <ChevronRight size={16} className={`text-muted-foreground ${lang === "ar" ? "rotate-180" : ""}`} />

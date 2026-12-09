@@ -14,10 +14,10 @@ export default function BottomNav() {
 
   const tabs = [
     { to: "/", icon: Home, label: t.home },
-    { to: "/quran", icon: BookOpen, label: t.quran },
-    { to: "/qibla", icon: Compass, label: t.qibla, center: true },
-    { to: "/community", icon: Users, label: t.community },
-    { to: "/profile", icon: User, label: t.profile },
+    { to: "/quran", icon: BookOpen, label: t.quran, tourId: "quran-nav" },
+    { to: "/qibla", icon: Compass, label: t.qibla, center: true, tourId: "qibla-nav" },
+    { to: "/community", icon: Users, label: t.community, tourId: "community-nav" },
+    { to: "/profile", icon: User, label: t.profile, tourId: "profile-nav" },
   ];
 
   return (
@@ -27,7 +27,7 @@ export default function BottomNav() {
         className="max-w-md mx-auto rounded-[2.5rem] overflow-visible pointer-events-auto bg-background/95 backdrop-blur-2xl border border-border shadow-2xl dark:bg-[#121215]/95 dark:border-[#28282D] dark:shadow-[0_-4px_24px_rgba(0,0,0,0.6)]"
       >
         <div className="flex items-center justify-around px-2 py-2.5">
-          {tabs.map(({ to, icon: Icon, label, center }) => {
+          {tabs.map(({ to, icon: Icon, label, center, tourId }) => {
             const active =
               location.pathname === to ||
               (to !== "/" && location.pathname.startsWith(to));
@@ -59,6 +59,7 @@ export default function BottomNav() {
               <NavLink
                 key={to}
                 to={to}
+                data-tour={tourId}
                 className="flex flex-col items-center gap-1 px-3 py-1 relative group"
               >
                 {active && (

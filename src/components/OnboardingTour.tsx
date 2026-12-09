@@ -32,14 +32,21 @@ interface SpotlightRect {
   height: number;
 }
 
+function findVisibleElement(selector: string): Element | null {
+  if (typeof document === 'undefined') return null;
+  const matches = document.querySelectorAll(selector);
+  for (const el of matches) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      return el;
+    }
+  }
+  return null;
+}
+
 function getVisibleSteps(): TourStep[] {
   if (typeof document === 'undefined') return [];
-  return TOUR_STEPS.filter((step) => {
-    const el = document.querySelector(step.selector);
-    if (!el) return false;
-    const rect = el.getBoundingClientRect();
-    return rect.width > 0 && rect.height > 0;
-  });
+  return TOUR_STEPS.filter((step) => findVisibleElement(step.selector) !== null);
 }
 
 export default function OnboardingTour() {
@@ -190,7 +197,7 @@ export default function OnboardingTour() {
 
   const updateSpotlightRect = useCallback(() => {
     if (phase !== 'tour' || !currentStep) return;
-    const el = document.querySelector(currentStep.selector);
+    const el = findVisibleElement(currentStep.selector);
     if (!el) return;
     const box = el.getBoundingClientRect();
     const pad = currentStep.padding ?? 6;
@@ -204,8 +211,8 @@ export default function OnboardingTour() {
 
   useEffect(() => {
     if (phase !== 'tour' || !currentStep) return;
-    const el = document.querySelector(currentStep.selector);
-    if (el) {
+    const el = findVisibleElement(currentStep.selector);
+    if (el && typeof el.scrollIntoView === 'function') {
       el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
     }
     const t1 = window.setTimeout(updateSpotlightRect, 120);
@@ -227,18 +234,19 @@ export default function OnboardingTour() {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const cardWidth = Math.min(360, vw - 24);
-    const estimatedHeight = 200;
+    const estimatedHeight = 220;
     const spaceBelow = vh - (rect.top + rect.height);
-    const placeBelow = spaceBelow >= estimatedHeight || rect.top < estimatedHeight;
+    const placeBelow = spaceBelow >= estimatedHeight + 16 || rect.top < estimatedHeight + 16;
 
-    const top = placeBelow
-      ? Math.min(vh - estimatedHeight - 12, rect.top + rect.height + 14)
-      : Math.max(12, rect.top - estimatedHeight - 14);
+    let top = placeBelow
+      ? rect.top + rect.height + 14
+      : rect.top - estimatedHeight - 14;
+    top = Math.max(12, Math.min(vh - estimatedHeight - 12, top));
 
     const centeredLeft = rect.left + rect.width / 2 - cardWidth / 2;
     const left = Math.max(12, Math.min(vw - cardWidth - 12, centeredLeft));
 
-    return { top, left, width: cardWidth };
+    return { top, left, width: cardWidth, maxHeight: vh - 24, overflowY: 'auto' };
   }, [rect]);
 
   if (phase === 'closed' || isAdminRoute) return null;
@@ -481,7 +489,7 @@ export default function OnboardingTour() {
               onClick={closeAndComplete}
               className="text-xs text-muted-foreground hover:text-foreground px-2.5"
             >
-              {isAr ? 'تخطي' : 'Skip'}
+              {isAr ? 'تخطي الجولة' : 'Skip Tour'}
             </Button>
 
             <div className="flex items-center gap-1.5">
@@ -494,7 +502,7 @@ export default function OnboardingTour() {
                   className="rounded-xl text-xs gap-1"
                 >
                   <PrevIcon className="w-3.5 h-3.5" />
-                  {isAr ? 'السابق' : 'Back'}
+                  {isAr ? 'السابق' : 'Previous'}
                 </Button>
               )}
               <Button

@@ -22,9 +22,9 @@ export default function DesktopSidebar() {
 
   const menuItems = [
     { to: "/", icon: Home, label: t.home },
-    { to: "/quran", icon: BookOpen, label: t.quran },
-    { to: "/community", icon: Users, label: t.community },
-    { to: "/profile", icon: User, label: t.profile },
+    { to: "/quran", icon: BookOpen, label: t.quran, tourId: "quran-nav" },
+    { to: "/community", icon: Users, label: t.community, tourId: "community-nav" },
+    { to: "/profile", icon: User, label: t.profile, tourId: "profile-nav" },
   ];
 
   return (
@@ -70,6 +70,7 @@ export default function DesktopSidebar() {
             <NavLink
               key={item.to}
               to={item.to}
+              data-tour={item.tourId}
               className={cn(
                 "flex items-center gap-3 px-4 py-3 rounded-2xl transition-all group",
                 active
