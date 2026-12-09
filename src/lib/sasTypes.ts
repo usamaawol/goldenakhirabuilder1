@@ -25,6 +25,7 @@ export interface SasSummary {
   currentStreak: number;
   longestStreak: number;
   activeDays: number;
+  invitedCount?: number;
   pointsByType: Record<SasActivityType, number>;
   activityDates: string[];
   activities: SasActivity[];

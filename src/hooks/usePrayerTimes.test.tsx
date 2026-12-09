@@ -3,6 +3,15 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import PrayerTimesDisplay from "@/components/PrayerTimesDisplay";
 
+const { mockSyncAndroidAzanAndReminders } = vi.hoisted(() => ({
+  mockSyncAndroidAzanAndReminders: vi.fn(),
+}));
+
+vi.mock("@/lib/androidBridge", () => ({
+  isAndroidTwaEnvironment: () => false,
+  syncAndroidAzanAndReminders: mockSyncAndroidAzanAndReminders,
+}));
+
 vi.mock("@/contexts/langContext", () => ({
   useLang: () => ({
     lang: "en",
@@ -52,6 +61,8 @@ describe("usePrayerTimes GPS fallback & clean Home PrayerTimesDisplay", () => {
 
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
+    mockSyncAndroidAzanAndReminders.mockClear();
   });
 
   afterEach(() => {
@@ -88,6 +99,10 @@ describe("usePrayerTimes GPS fallback & clean Home PrayerTimesDisplay", () => {
 
     await waitFor(() => {
       expect(getCurrentPosition).toHaveBeenCalledTimes(2);
+      expect(JSON.parse(localStorage.getItem("last-location") || "{}")).toMatchObject({
+        lat: 9.03,
+        lng: 38.74,
+      });
     });
 
     const saved = JSON.parse(localStorage.getItem("last-location") || "{}");
@@ -95,6 +110,95 @@ describe("usePrayerTimes GPS fallback & clean Home PrayerTimesDisplay", () => {
     expect(saved.lng).toBe(38.74);
     expect(screen.queryByText(/Allow Location for Accurate Prayer Times/i)).toBeNull();
     expect(screen.queryByTestId("location-fallback-notice")).toBeNull();
+  });
+
+  it("synchronizes once when GPS first provides a valid location", async () => {
+    sessionStorage.setItem("golden-akhira-twa-session", "1");
+    let provideGpsLocation: ((position: GeolocationPosition) => void) | undefined;
+    const getCurrentPosition = vi.fn(
+      (success: (position: GeolocationPosition) => void) => {
+        provideGpsLocation = success;
+      },
+    );
+    Object.defineProperty(navigator, "geolocation", {
+      configurable: true,
+      value: { getCurrentPosition },
+    });
+
+    render(
+      <MemoryRouter>
+        <PrayerTimesDisplay />
+      </MemoryRouter>,
+    );
+
+    expect(mockSyncAndroidAzanAndReminders).not.toHaveBeenCalled();
+    provideGpsLocation?.({
+      coords: { latitude: 9.03, longitude: 38.74 },
+    } as GeolocationPosition);
+
+    await waitFor(() => {
+      expect(mockSyncAndroidAzanAndReminders).toHaveBeenCalledWith({
+        location: { lat: 9.03, lng: 38.74 },
+      });
+    });
+    expect(mockSyncAndroidAzanAndReminders).toHaveBeenCalledOnce();
+  });
+
+  it("synchronizes when automatic GPS changes the saved coordinates", async () => {
+    localStorage.setItem("last-location", JSON.stringify({ lat: 21.4225, lng: 39.8262 }));
+    const getCurrentPosition = vi.fn(
+      (success: (position: GeolocationPosition) => void) => {
+        success({
+          coords: { latitude: 9.03, longitude: 38.74 },
+        } as GeolocationPosition);
+      },
+    );
+    Object.defineProperty(navigator, "geolocation", {
+      configurable: true,
+      value: { getCurrentPosition },
+    });
+
+    render(
+      <MemoryRouter>
+        <PrayerTimesDisplay />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(mockSyncAndroidAzanAndReminders).toHaveBeenCalledWith({
+        location: { lat: 9.03, lng: 38.74 },
+      });
+    });
+    expect(mockSyncAndroidAzanAndReminders).toHaveBeenCalledOnce();
+  });
+
+  it("does not synchronize again when GPS returns the already-saved location", async () => {
+    localStorage.setItem("last-location", JSON.stringify({ lat: 9.03, lng: 38.74 }));
+    const getCurrentPosition = vi.fn(
+      (success: (position: GeolocationPosition) => void) => {
+        success({
+          coords: { latitude: 9.03, longitude: 38.74 },
+        } as GeolocationPosition);
+      },
+    );
+    Object.defineProperty(navigator, "geolocation", {
+      configurable: true,
+      value: { getCurrentPosition },
+    });
+
+    render(
+      <MemoryRouter>
+        <PrayerTimesDisplay />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(JSON.parse(localStorage.getItem("last-location") || "{}")).toMatchObject({
+        lat: 9.03,
+        lng: 38.74,
+      });
+    });
+    expect(mockSyncAndroidAzanAndReminders).not.toHaveBeenCalled();
   });
 
   it("does not retry on PERMISSION_DENIED, keeps saved city, and shows a small dismissible notice", async () => {
@@ -125,5 +229,32 @@ describe("usePrayerTimes GPS fallback & clean Home PrayerTimesDisplay", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByTestId("location-fallback-notice")).toBeNull();
+  });
+
+  it("does not substitute Makkah or sync on startup when no saved location exists in a TWA", async () => {
+    sessionStorage.setItem("golden-akhira-twa-session", "1");
+    const getCurrentPosition = vi
+      .fn()
+      .mockImplementation((_success, error: (err: { code: number }) => void) => {
+        error({ code: 1 });
+      });
+    const openSpy = vi.spyOn(window, "open").mockReturnValue(window);
+
+    Object.defineProperty(navigator, "geolocation", {
+      configurable: true,
+      value: { getCurrentPosition },
+    });
+
+    render(
+      <MemoryRouter>
+        <PrayerTimesDisplay />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByTestId("location-fallback-notice")).toHaveTextContent(
+      /Location unavailable/i,
+    );
+    expect(localStorage.getItem("last-location")).toBeNull();
+    expect(openSpy).not.toHaveBeenCalled();
   });
 });

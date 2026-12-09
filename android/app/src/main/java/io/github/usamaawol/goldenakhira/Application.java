@@ -18,12 +18,15 @@ package io.github.usamaawol.goldenakhira;
 
 
 public class Application extends android.app.Application {
-
-  
+  private TwaAzanBridge twaAzanBridge;
 
   @Override
   public void onCreate() {
       super.onCreate();
-      
+      twaAzanBridge = new TwaAzanBridge(this);
+  }
+
+  TwaAzanBridge getTwaAzanBridge() {
+      return twaAzanBridge;
   }
 }

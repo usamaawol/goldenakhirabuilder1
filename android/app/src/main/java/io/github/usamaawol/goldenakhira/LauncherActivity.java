@@ -28,6 +28,13 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.graphics.Matrix;
+
+import androidx.browser.trusted.TrustedWebActivityIntentBuilder;
+import androidx.core.content.ContextCompat;
+
+import com.google.androidbrowserhelper.trusted.LauncherActivityMetadata;
+import com.google.androidbrowserhelper.trusted.splashscreens.PwaWrapperSplashScreenStrategy;
 
 public class LauncherActivity
         extends com.google.androidbrowserhelper.trusted.LauncherActivity {
@@ -38,10 +45,21 @@ public class LauncherActivity
     private boolean locationPrompted = false;
     private boolean notificationPrompted = false;
     private boolean awaitingSettingsReturn = false;
+    private boolean permissionFlowActive = false;
+    private boolean twaLaunched = false;
+    private boolean storedAlarmsScheduled;
+    private PwaWrapperSplashScreenStrategy splashScreenStrategy;
+
+    @Override
+    protected boolean shouldLaunchImmediately() {
+        return false;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (isFinishing()) return;
+
         // Setting an orientation crashes the app due to the transparent background on Android 8.0
         // Oreo and below. We only set the orientation on Oreo and above.
         if (Build.VERSION.SDK_INT > Build.VERSION_CODES.O) {
@@ -55,16 +73,12 @@ public class LauncherActivity
                 && (AzanConfigStore.isEnabled(this) || (isLocationGranted() && isNotificationsGranted()))) {
             AzanConfigStore.setOnboardingCompleted(this, true);
         }
-
-        if (AzanConfigStore.isEnabled(this)) {
-            AzanScheduler.scheduleAll(this);
-        } else if (AzanConfigStore.isReminderEnabled(this)) {
-            AzanScheduler.scheduleReminders(this);
-        }
+        scheduleStoredAlarms();
 
         if (savedInstanceState == null && !AzanConfigStore.isOnboardingCompleted(this)) {
             runNextRuntimePermissionStep();
         }
+        launchTwaWithNativeSession();
     }
 
     @Override
@@ -77,12 +91,19 @@ public class LauncherActivity
             }
             if (!AzanConfigStore.isOnboardingCompleted(this)) {
                 runNextRuntimePermissionStep();
+            } else {
+                permissionFlowActive = false;
+                finishIfReady();
             }
         }
-        if (AzanConfigStore.isEnabled(this)) {
-            AzanScheduler.scheduleAll(this);
-        } else if (AzanConfigStore.isReminderEnabled(this)) {
-            AzanScheduler.scheduleReminders(this);
+        scheduleStoredAlarms();
+    }
+
+    @Override
+    public void onEnterAnimationComplete() {
+        super.onEnterAnimationComplete();
+        if (splashScreenStrategy != null) {
+            splashScreenStrategy.onActivityEnterAnimationComplete();
         }
     }
 
@@ -110,6 +131,8 @@ public class LauncherActivity
         } else if (requestCode == REQ_NOTIFICATIONS) {
             if (isNotificationsGranted()) {
                 AzanConfigStore.setOnboardingCompleted(this, true);
+                permissionFlowActive = false;
+                finishIfReady();
             } else {
                 showPermissionRationaleDialog(
                         "Prayer Notifications",
@@ -122,12 +145,17 @@ public class LauncherActivity
                                 openNotificationSettings();
                             }
                         },
-                        () -> AzanConfigStore.setOnboardingCompleted(this, true));
+                        () -> {
+                            AzanConfigStore.setOnboardingCompleted(this, true);
+                            permissionFlowActive = false;
+                            finishIfReady();
+                        });
             }
         }
     }
 
     private void runNextRuntimePermissionStep() {
+        permissionFlowActive = true;
         if (!isLocationGranted() && !locationPrompted) {
             locationPrompted = true;
             requestLocationPermission();
@@ -139,6 +167,22 @@ public class LauncherActivity
             return;
         }
         AzanConfigStore.setOnboardingCompleted(this, true);
+        permissionFlowActive = false;
+        finishIfReady();
+    }
+
+    private void finishIfReady() {
+        if (twaLaunched && !permissionFlowActive && !isFinishing()) finish();
+    }
+
+    private void scheduleStoredAlarms() {
+        if (storedAlarmsScheduled) return;
+        if (AzanConfigStore.isEnabled(this)) {
+            AzanScheduler.scheduleAll(this);
+        } else if (AzanConfigStore.isReminderEnabled(this)) {
+            AzanScheduler.scheduleReminders(this);
+        }
+        storedAlarmsScheduled = true;
     }
 
     private void requestLocationPermission() {
@@ -217,6 +261,9 @@ public class LauncherActivity
             if (loc == null) loc = lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
             if (loc == null) loc = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER);
             if (loc != null) {
+                boolean locationChanged = Double.compare(
+                        AzanConfigStore.getLat(this), loc.getLatitude()) != 0
+                        || Double.compare(AzanConfigStore.getLng(this), loc.getLongitude()) != 0;
                 AzanConfigStore.saveConfig(
                         this,
                         AzanConfigStore.isEnabled(this),
@@ -226,12 +273,57 @@ public class LauncherActivity
                         AzanConfigStore.getMadhab(this),
                         AzanConfigStore.getPrayersMask(this),
                         AzanConfigStore.getVolume(this));
-                if (AzanConfigStore.isEnabled(this)) {
-                    AzanScheduler.scheduleAll(this);
+                if (locationChanged && AzanConfigStore.isEnabled(this)) {
+                    AzanScheduler.scheduleAzan(this);
+                }
+                if (locationChanged && AzanConfigStore.isReminderEnabled(this)) {
+                    AzanScheduler.scheduleReminders(this);
                 }
             }
         } catch (SecurityException ignored) {
         }
+    }
+
+    private void launchTwaWithNativeSession() {
+        Uri launchUrl = getLaunchingUrl();
+        LauncherActivityMetadata metadata = getMetadata();
+        TrustedWebActivityIntentBuilder builder = new TrustedWebActivityIntentBuilder(launchUrl);
+        metadata.configureIntentBuilder(builder, this);
+        builder.setDisplayMode(getDisplayMode());
+
+        Uri intentUrl = getUrlForIntent(getIntent());
+        if (intentUrl != null && !launchUrl.equals(intentUrl) && isTrustedIntentUrl(intentUrl)) {
+            builder.setOriginalLaunchUrl(intentUrl);
+        }
+
+        if (metadata.splashImageDrawableId != 0 && isTaskRoot()) {
+            Matrix transformation = getSplashImageTransformationMatrix();
+            splashScreenStrategy = new PwaWrapperSplashScreenStrategy(
+                    this,
+                    metadata.splashImageDrawableId,
+                    ContextCompat.getColor(this, metadata.splashScreenBackgroundColorId),
+                    getSplashImageScaleType(),
+                    transformation,
+                    metadata.splashScreenFadeOutDurationMillis,
+                    metadata.fileProviderAuthority,
+                    metadata.startChromeBeforeAnimationComplete);
+        }
+
+        ((Application) getApplication()).getTwaAzanBridge().launch(
+                this,
+                builder,
+                metadata.launchingBrowser,
+                metadata.launchingBrowserToken,
+                splashScreenStrategy,
+                () -> {
+                    twaLaunched = true;
+                    finishIfReady();
+                },
+                () -> {
+                    if (!isFinishing()) {
+                        super.launchTwa();
+                    }
+                });
     }
 
     @Override

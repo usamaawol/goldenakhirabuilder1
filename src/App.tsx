@@ -5,7 +5,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { useAuth } from "@/contexts/authContext";
-import { syncPendingSasActivityAndScore } from "@/lib/sasService";
+import { syncPendingSasActivities } from "@/lib/sasService";
+import { initializeAndroidSyncBridge } from "@/lib/androidBridge";
 import {
   consumeReferralRewardDelta,
   REFERRAL_REWARD_SAS,
@@ -60,6 +61,7 @@ const PrivacyPolicyPage = lazy(() => import("./pages/PrivacyPolicyPage"));
 const DeleteAccountPage = lazy(() => import("./pages/DeleteAccountPage"));
 
 const queryClient = new QueryClient();
+initializeAndroidSyncBridge();
 
 const PageLoader = () => (
   <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-background">
@@ -80,7 +82,7 @@ function OfflineSasSyncRunner() {
     if (!user?.uid) return;
     const runSync = async () => {
       if (typeof navigator === "undefined" || navigator.onLine) {
-        const summary = await syncPendingSasActivityAndScore(user.uid, userData?.referralCode);
+        const summary = await syncPendingSasActivities(user.uid, userData?.referralCode);
         if (summary) {
           const delta = consumeReferralRewardDelta(user.uid, summary.invitedCount);
           if (delta > 0) {

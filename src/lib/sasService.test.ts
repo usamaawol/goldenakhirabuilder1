@@ -4,11 +4,13 @@ const mocks = vi.hoisted(() => ({
   getQuranGoal: vi.fn(),
   getAzkarProgress: vi.fn(),
   getDailyChallengeCompletions: vi.fn(),
+  countVerifiedReferrals: vi.fn(),
 }));
 
 vi.mock("./quranGoalService", () => ({ getQuranGoal: mocks.getQuranGoal }));
 vi.mock("./azkarService", () => ({ getAzkarProgress: mocks.getAzkarProgress }));
 vi.mock("./dailyChallengeService", () => ({ getDailyChallengeCompletions: mocks.getDailyChallengeCompletions }));
+vi.mock("./referralService", () => ({ countVerifiedReferrals: mocks.countVerifiedReferrals }));
 
 import { loadDerivedSasSummary, loadSasSourceRecords } from "./sasService";
 
@@ -16,9 +18,11 @@ beforeEach(() => {
   mocks.getQuranGoal.mockReset();
   mocks.getAzkarProgress.mockReset();
   mocks.getDailyChallengeCompletions.mockReset();
+  mocks.countVerifiedReferrals.mockReset();
   mocks.getQuranGoal.mockResolvedValue(null);
   mocks.getAzkarProgress.mockResolvedValue(null);
   mocks.getDailyChallengeCompletions.mockResolvedValue([]);
+  mocks.countVerifiedReferrals.mockResolvedValue(0);
 });
 
 describe("SAS source loading", () => {
@@ -58,5 +62,15 @@ describe("SAS source loading", () => {
     const summary = await loadDerivedSasSummary("user-1", new Date(2026, 5, 15, 12));
     expect(summary.points).toBe(25);
     expect(summary.pointsByType["quran-goal"]).toBe(25);
+    expect(summary.invitedCount).toBe(0);
+  });
+
+  it("includes verified referral counts in the summary returned to the profile", async () => {
+    mocks.countVerifiedReferrals.mockResolvedValue(2);
+
+    const summary = await loadDerivedSasSummary("user-1", new Date(2026, 5, 15, 12), "REF123");
+
+    expect(summary.invitedCount).toBe(2);
+    expect(summary.pointsByType.invite).toBe(200);
   });
 });

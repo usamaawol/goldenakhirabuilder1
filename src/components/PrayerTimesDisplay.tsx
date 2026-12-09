@@ -247,9 +247,13 @@ const PrayerTimesDisplay: React.FC = () => {
           <span className="inline-flex items-center gap-2 min-w-0">
             <Info className="w-3.5 h-3.5 text-primary shrink-0" />
             <span className="truncate">
-              {lang === 'ar'
-                ? 'يتم استخدام المدينة المحفوظة. تفعيل الموقع يحسّن الدقة.'
-                : 'Using saved city. Enabling location improves accuracy.'}
+              {location
+                  ? lang === 'ar'
+                    ? 'يتم استخدام المدينة المحفوظة. تفعيل الموقع يحسّن الدقة.'
+                    : 'Using saved city. Enabling location improves accuracy.'
+                  : lang === 'ar'
+                    ? 'الموقع غير متاح. حدّد مدينة أو فعّل الموقع لعرض أوقات الصلاة.'
+                    : 'Location unavailable. Set a city or enable location to see prayer times.'}
             </span>
           </span>
           <button

@@ -6,14 +6,17 @@ import { syncAndroidAzanAndReminders } from '@/lib/androidBridge';
 import { useLang } from '@/contexts/langContext';
 import { DateTime } from 'luxon';
 
-const DEFAULT_FALLBACK_LOCATION = { lat: 21.4225, lng: 39.8262, label: 'Makkah' };
-
 function readSavedLocation(): { lat: number; lng: number; label?: string } | null {
   try {
     const saved = localStorage.getItem('last-location');
     if (!saved) return null;
     const parsed = JSON.parse(saved);
-    if (typeof parsed?.lat === 'number' && typeof parsed?.lng === 'number') {
+    if (
+      Number.isFinite(parsed?.lat) &&
+      Number.isFinite(parsed?.lng) &&
+      Math.abs(parsed.lat) <= 90 &&
+      Math.abs(parsed.lng) <= 180
+    ) {
       return parsed;
     }
   } catch {
@@ -41,9 +44,9 @@ export function usePrayerTimes(options: { autoFetchLocation?: boolean } = {}) {
       return DEFAULT_REMINDER_SETTINGS;
     }
   });
-  const [location, setLocation] = useState<{ lat: number; lng: number; label?: string } | null>(() => {
-    return readSavedLocation() ?? DEFAULT_FALLBACK_LOCATION;
-  });
+  const [location, setLocation] = useState<{ lat: number; lng: number; label?: string } | null>(
+    readSavedLocation,
+  );
   const [locationPermission, setLocationPermission] = useState<'prompt' | 'granted' | 'denied' | 'unsupported'>('prompt');
   const [locationSource, setLocationSource] = useState<'gps' | 'manual' | 'none'>(() => {
     const saved = readSavedLocation();
@@ -51,8 +54,10 @@ export function usePrayerTimes(options: { autoFetchLocation?: boolean } = {}) {
     return saved.label ? 'manual' : 'gps';
   });
   const [prayerTimes, setPrayerTimes] = useState<PrayerTimes | null>(() => {
-    const initialLoc = readSavedLocation() ?? DEFAULT_FALLBACK_LOCATION;
-    return calculatePrayerTimes(initialLoc.lat, initialLoc.lng, new Date(), settings);
+    const initialLoc = readSavedLocation();
+    return initialLoc
+      ? calculatePrayerTimes(initialLoc.lat, initialLoc.lng, new Date(), settings)
+      : null;
   });
   const [nextPrayer, setNextPrayer] = useState<{ name: string; time: Date; countdown: string } | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -147,6 +152,14 @@ export function usePrayerTimes(options: { autoFetchLocation?: boolean } = {}) {
         lat: latitude,
         lng: longitude,
       });
+      const savedLocation = readSavedLocation();
+      if (
+        !savedLocation ||
+        savedLocation.lat !== latitude ||
+        savedLocation.lng !== longitude
+      ) {
+        syncAndroidAzanAndReminders({ location: { lat: latitude, lng: longitude } });
+      }
     } catch (err: unknown) {
       const code =
         typeof err === 'object' && err !== null && 'code' in err
@@ -169,6 +182,7 @@ export function usePrayerTimes(options: { autoFetchLocation?: boolean } = {}) {
     setError(null);
     setLocationSource('manual');
     setLocation({ lat, lng, label });
+    syncAndroidAzanAndReminders({ location: { lat, lng } });
   }, []);
 
   useEffect(() => {
@@ -191,7 +205,6 @@ export function usePrayerTimes(options: { autoFetchLocation?: boolean } = {}) {
     if (location) {
       localStorage.setItem('last-location', JSON.stringify(location));
       window.dispatchEvent(new Event('golden-akhira-prayer-config-changed'));
-      syncAndroidAzanAndReminders();
       const times = calculatePrayerTimes(location.lat, location.lng, new Date(), settings);
       setPrayerTimes(times);
     }

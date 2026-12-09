@@ -114,7 +114,7 @@ export async function claimReferralInTransaction(params: {
       rewardPoints: REFERRAL_REWARD_SAS,
       status: "awarded",
       timestamp: serverTimestamp(),
-      createdAt: new Date().toISOString(),
+      createdAt: serverTimestamp(),
     });
     return { awarded: true };
   });

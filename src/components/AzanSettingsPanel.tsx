@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react';
 import { Volume2, VolumeX, Bell, Download, CheckCircle2, MapPin } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAzan } from '@/contexts/azanContext';
@@ -19,11 +18,9 @@ import {
 } from '@/components/ui/select';
 import {
   isAndroidTwaEnvironment,
-  buildAndroidAzanSettingsUrl,
+  syncAndroidAzanAndReminders,
 } from '@/lib/androidBridge';
 import { cn } from '@/lib/utils';
-
-export { isAndroidTwaEnvironment, buildAndroidAzanSettingsUrl };
 
 const PRAYER_IDS: PrayerId[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 
@@ -43,8 +40,6 @@ export default function AzanSettingsPanel() {
   } = useAzan();
 
   const inTwa = isAndroidTwaEnvironment();
-  const lastDispatchedUrlRef = useRef<string>('');
-  const didMountRef = useRef(false);
 
   const hasSavedLocation = (() => {
     try {
@@ -58,24 +53,15 @@ export default function AzanSettingsPanel() {
 
   const updateNativeAzanState = (enabled: boolean, prayers: Record<PrayerId, boolean>, volume: number) => {
     if (!isAndroidTwaEnvironment()) return;
-    const url = buildAndroidAzanSettingsUrl(enabled, prayers, volume);
-    if (lastDispatchedUrlRef.current === url) return;
-    lastDispatchedUrlRef.current = url;
-    window.location.href = url;
-  };
-
-  // Automatically update native Android alarms when Azan settings change while enabled
-  useEffect(() => {
-    if (!didMountRef.current) {
-      didMountRef.current = true;
-      return;
+    const result = syncAndroidAzanAndReminders({ enabled, prayers, volume });
+    if (result === 'missing-location') {
+      toast.error(
+        lang === 'ar'
+          ? 'يرجى تحديد موقعك قبل مزامنة إعدادات الأذان.'
+          : 'Set your location before syncing Azan settings.',
+      );
     }
-    if (!inTwa || !settings.azanEnabled) return;
-    const timer = window.setTimeout(() => {
-      updateNativeAzanState(true, settings.prayers, settings.volume);
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [inTwa, settings.azanEnabled, settings.prayers, settings.volume]);
+  };
 
   const handleEnableAudio = async () => {
     const ok = await unlockAudio();
@@ -163,6 +149,18 @@ export default function AzanSettingsPanel() {
           </div>
         </div>
       </div>
+
+      {inTwa && (
+        <Button
+          type="button"
+          variant="outline"
+          data-testid="sync-android-azan-button"
+          onClick={() => updateNativeAzanState(settings.azanEnabled, settings.prayers, settings.volume)}
+          className="w-full rounded-xl"
+        >
+          {lang === 'ar' ? 'مزامنة إعدادات Android' : 'Sync Android Settings'}
+        </Button>
+      )}
 
       {/* Enable / Disable Prayer Notifications */}
       <div className="flex items-center justify-between gap-4 rounded-xl bg-secondary/60 p-3">
@@ -255,12 +253,14 @@ export default function AzanSettingsPanel() {
                 data-testid={`azan-prayer-${prayer}`}
                 aria-label={`${t[prayer]} Azan`}
                 checked={settings.prayers[prayer]}
-                onCheckedChange={(checked) =>
+                onCheckedChange={(checked) => {
+                  const prayers = { ...settings.prayers, [prayer]: checked };
                   updateSettings((prev) => ({
                     ...prev,
-                    prayers: { ...prev.prayers, [prayer]: checked },
-                  }))
-                }
+                    prayers,
+                  }));
+                  updateNativeAzanState(settings.azanEnabled, prayers, settings.volume);
+                }}
               />
             </div>
           ))}
@@ -342,6 +342,9 @@ export default function AzanSettingsPanel() {
           max={100}
           step={5}
           onValueChange={([v]) => setVolume((v ?? 85) / 100)}
+          onValueCommit={([v]) =>
+            updateNativeAzanState(settings.azanEnabled, settings.prayers, (v ?? 85) / 100)
+          }
           aria-label={lang === 'ar' ? 'مستوى صوت الأذان' : 'Azan volume'}
         />
       </div>

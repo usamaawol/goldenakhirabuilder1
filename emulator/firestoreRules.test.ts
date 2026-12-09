@@ -739,6 +739,7 @@ describe("Firestore emulator: user profile rules", () => {
     await assertFails(setDoc(doc(testEnv.authenticatedContext("forged-role").firestore(), "users", "forged-role"), profile("forged-role", { role: "admin" })));
     await assertFails(setDoc(doc(testEnv.authenticatedContext("forged-points").firestore(), "users", "forged-points"), profile("forged-points", { totalPoints: 10 })));
     await assertFails(setDoc(doc(testEnv.authenticatedContext("forged-streak").firestore(), "users", "forged-streak"), profile("forged-streak", { streak: 1 })));
+    await assertFails(setDoc(doc(testEnv.authenticatedContext("forged-time").firestore(), "users", "forged-time"), profile("forged-time", { createdAt: Timestamp.now() })));
 
     const incomplete = profile("incomplete") as Record<string, unknown>;
     delete incomplete.email;
@@ -758,6 +759,8 @@ describe("Firestore emulator: user profile rules", () => {
     await assertSucceeds(updateDoc(doc(userA, "users", USER_A), { name: "Aisha" }));
     await assertFails(updateDoc(doc(userA, "users", USER_A), { email: "changed@example.test" }));
     await assertFails(updateDoc(doc(userA, "users", USER_A), { referralCode: "HACKED" }));
+    await assertFails(updateDoc(doc(userA, "users", USER_A), { referredBy: "REFERRER" }));
+    await assertFails(updateDoc(doc(userA, "users", USER_A), { createdAt: Timestamp.now() }));
     await assertFails(updateDoc(doc(userB, "users", USER_A), { name: "Impostor" }));
     await assertFails(deleteDoc(doc(userB, "users", USER_A)));
     await assertSucceeds(deleteDoc(doc(admin, "users", USER_B)));
@@ -794,7 +797,27 @@ describe("Firestore emulator: Quran progress rules", () => {
     await assertFails(getDoc(doc(guest, "quranProgress", USER_A)));
     await assertFails(setDoc(doc(userB, "quranProgress", USER_A), progressData(USER_A)));
     await assertFails(deleteDoc(doc(userB, "quranProgress", USER_A)));
+    await assertFails(setDoc(doc(userA, "quranProgress", "forged-score"), {
+      ...progressData(USER_A),
+      sasPoints: 999999,
+    }));
+    await assertFails(updateDoc(ref, { sasPoints: 999999 }));
     await assertSucceeds(deleteDoc(ref));
+  });
+
+  it("preserves legacy score fields while allowing ordinary progress updates", async () => {
+    await seedDoc("quranProgress", USER_A, {
+      ...progressData(USER_A),
+      sasPoints: 100,
+      streak: 3,
+      sasUpdatedAt: Timestamp.now(),
+    });
+    const userA = testEnv.authenticatedContext(USER_A).firestore();
+    const ref = doc(userA, "quranProgress", USER_A);
+
+    await assertSucceeds(updateDoc(ref, { pagesRead: 13 }));
+    await assertFails(updateDoc(ref, { sasPoints: 100000 }));
+    await assertFails(updateDoc(ref, { streak: 100000 }));
   });
 
   it("allows authenticated collection queries but denies guests", async () => {
@@ -1212,17 +1235,63 @@ describe("Firestore emulator: Azkar, prayer, and streak rules", () => {
 
 describe("Firestore emulator: referral rules", () => {
   function referralData(referredUserId: string, referrerUserId: string, overrides: Record<string, unknown> = {}) {
-    return { referredUserId, referrerUserId, timestamp: serverTimestamp(), ...overrides };
+    return {
+      referredUserId,
+      referrerUserId,
+      referralCode: "REFB123",
+      rewardPoints: 100,
+      status: "awarded",
+      timestamp: serverTimestamp(),
+      createdAt: serverTimestamp(),
+      ...overrides,
+    };
   }
 
-  it("requires a real referrer and forbids self-referral or forged identity", async () => {
+  async function seedEligibleReferralUsers(createdAt: Timestamp = Timestamp.now()) {
+    await seedDoc("users", USER_A, {
+      ...validUser(USER_A),
+      referredBy: "REFB123",
+      createdAt,
+    });
+    await seedDoc("users", USER_B, {
+      ...validUser(USER_B),
+      referralCode: "REFB123",
+    });
+  }
+
+  it("awards only an eligible new referred user exactly once", async () => {
+    await seedEligibleReferralUsers();
     const userA = testEnv.authenticatedContext(USER_A).firestore();
 
-    await assertSucceeds(setDoc(doc(userA, "referrals", "r1"), referralData(USER_A, USER_B)));
-    await assertFails(setDoc(doc(userA, "referrals", "self"), referralData(USER_A, USER_A)));
-    // exists() on a document that does not exist returns false, so a missing referrer is denied.
-    await assertFails(setDoc(doc(userA, "referrals", "missing"), referralData(USER_A, "missing-user")));
-    await assertFails(setDoc(doc(userA, "referrals", "forged"), referralData(USER_B, USER_A)));
+    await assertSucceeds(setDoc(doc(userA, "referrals", USER_A), referralData(USER_A, USER_B)));
+    await assertFails(setDoc(doc(userA, "referrals", USER_A), referralData(USER_A, USER_B)));
+  });
+
+  it("rejects self-referrals, forged IDs, mismatched codes, rewards, and extra fields", async () => {
+    await seedEligibleReferralUsers();
+    const userA = testEnv.authenticatedContext(USER_A).firestore();
+
+    await assertFails(setDoc(doc(userA, "referrals", "wrong-id"), referralData(USER_A, USER_B)));
+    await assertFails(setDoc(doc(userA, "referrals", USER_A), referralData(USER_A, USER_A)));
+    await assertFails(setDoc(doc(userA, "referrals", USER_A), referralData(USER_A, "missing-user")));
+    await assertFails(setDoc(doc(userA, "referrals", USER_A), referralData(USER_B, USER_A)));
+    await assertFails(setDoc(doc(userA, "referrals", USER_A), referralData(USER_A, USER_B, { referralCode: "OTHER1" })));
+    await assertFails(setDoc(doc(userA, "referrals", USER_A), referralData(USER_A, USER_B, { rewardPoints: 1000 })));
+    await assertFails(setDoc(doc(userA, "referrals", USER_A), referralData(USER_A, USER_B, { admin: true })));
+  });
+
+  it("rejects legacy accounts and referrals with client timestamps", async () => {
+    await seedEligibleReferralUsers(Timestamp.fromMillis(Date.now() - 2 * 24 * 60 * 60 * 1000));
+    const userA = testEnv.authenticatedContext(USER_A).firestore();
+
+    await assertFails(setDoc(doc(userA, "referrals", USER_A), referralData(USER_A, USER_B)));
+    await seedEligibleReferralUsers(Timestamp.fromMillis(Date.now() + 2 * 24 * 60 * 60 * 1000));
+    await assertFails(setDoc(doc(userA, "referrals", USER_A), referralData(USER_A, USER_B)));
+    await seedEligibleReferralUsers();
+    await assertFails(setDoc(
+      doc(userA, "referrals", USER_A),
+      referralData(USER_A, USER_B, { timestamp: Timestamp.now() }),
+    ));
   });
 
   it("limits reads to involved parties and admins", async () => {

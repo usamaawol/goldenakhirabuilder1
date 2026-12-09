@@ -201,19 +201,9 @@
         
             <activity android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity" />
 
-        <activity
-            android:name=".AzanSettingsActivity"
-            android:exported="true"
-            android:theme="@android:style/Theme.NoDisplay">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:scheme="goldenakhira"
-                    android:host="azan-sync" />
-            </intent-filter>
-        </activity>
+        <service
+            android:name="androidx.browser.customtabs.PostMessageService"
+            android:exported="true" />
 
         <service
             android:name=".AzanPlaybackService"

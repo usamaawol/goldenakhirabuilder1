@@ -1,5 +1,5 @@
 import {
-  collection, doc, getCountFromServer, getDocs, query, serverTimestamp, setDoc, where,
+  collection, getCountFromServer, getDocs, query, where,
 } from "firebase/firestore";
 import { db } from "./firebase";
 import { getDailyChallengeCompletions, syncPendingDailyChallenges } from "./dailyChallengeService";
@@ -27,23 +27,6 @@ export async function countInvitedUsers(referralCode: string): Promise<number> {
   }
 }
 
-export async function syncUserSasScore(userId: string, sasPoints: number, streak: number): Promise<void> {
-  if (!userId) return;
-  try {
-    await setDoc(
-      doc(db, "quranProgress", userId),
-      {
-        sasPoints,
-        streak,
-        sasUpdatedAt: serverTimestamp(),
-      },
-      { merge: true },
-    );
-  } catch (err) {
-    console.warn("SAS score sync failed:", err);
-  }
-}
-
 /**
  * Compares the signed-in user's SAS against all registered users in Firestore
  * and returns ONLY that user's rank and total user count.
@@ -54,28 +37,13 @@ export async function fetchUserSasRank(
   myUserId?: string | null,
 ): Promise<SasRankInfo | null> {
   try {
-    const [usersSnap, progressSnap] = await Promise.all([
-      getDocs(collection(db, "users")),
-      getDocs(collection(db, "quranProgress")).catch(() => null),
-    ]);
-
-    const progressScores = new Map<string, number>();
-    if (progressSnap) {
-      for (const item of progressSnap.docs) {
-        const raw = item.data()?.sasPoints;
-        if (typeof raw === "number" && Number.isFinite(raw)) {
-          progressScores.set(item.id, raw);
-        }
-      }
-    }
+    const usersSnap = await getDocs(collection(db, "users"));
 
     let higherCount = 0;
     for (const userDoc of usersSnap.docs) {
       if (myUserId && userDoc.id === myUserId) continue;
-      const profilePts = Number(userDoc.data()?.totalPoints) || 0;
-      const progressPts = progressScores.get(userDoc.id) ?? 0;
-      const effectivePts = Math.max(profilePts, progressPts);
-      if (effectivePts > mySasPoints) {
+      const points = userDoc.data()?.totalPoints;
+      if (typeof points === "number" && Number.isFinite(points) && points > mySasPoints) {
         higherCount += 1;
       }
     }
@@ -125,7 +93,7 @@ export async function loadSasSourceRecords(
   };
 }
 
-/** Produces a transparent, derived SAS and syncs the user's score for backend ranking. */
+/** Produces a transparent SAS summary from the user's source records. */
 export async function loadDerivedSasSummary(
   userId: string,
   now: Date = new Date(),
@@ -133,12 +101,11 @@ export async function loadDerivedSasSummary(
 ): Promise<SasSummary> {
   const records = await loadSasSourceRecords(userId, referralCode);
   const summary = calculateSasSummary(deriveSasActivities(records, userId), now);
-  void syncUserSasScore(userId, summary.points, summary.currentStreak);
-  return summary;
+  return { ...summary, invitedCount: records.invitedCount ?? 0 };
 }
 
-/** Flushes any offline Azkar, Quran Goal, and Daily Challenge completions and updates backend SAS. */
-export async function syncPendingSasActivityAndScore(
+/** Flushes any offline Azkar, Quran Goal, and Daily Challenge completions. */
+export async function syncPendingSasActivities(
   userId: string,
   referralCode?: string | null,
 ): Promise<SasSummary | null> {

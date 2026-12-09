@@ -86,6 +86,8 @@ describe("referralService", () => {
         referralCode: "REF123",
         rewardPoints: REFERRAL_REWARD_SAS,
         status: "awarded",
+        timestamp: "SERVER_TS",
+        createdAt: "SERVER_TS",
       }),
     );
 

@@ -6,26 +6,62 @@ import {
 } from '@/lib/prayerNotificationService';
 
 const PRAYER_IDS: PrayerId[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+const TRUSTED_WEB_ORIGIN = 'https://goldenakhirabuilder1.vercel.app';
+const NATIVE_SYNC_REQUEST = 'golden-akhira-azan-sync-v1';
+const NATIVE_MESSAGE_TYPE = 'golden-akhira/azan-settings';
 
-let lastDispatchedSyncUrl = '';
+export type AndroidAzanSettings = {
+  enabled: boolean;
+  prayersMask: number;
+  volume: number;
+  location: { lat: number; lng: number };
+  method: string;
+  madhab: string;
+  reminder: {
+    enabled: boolean;
+    prayersMask: number;
+    offsetMinutes: number;
+  };
+};
+
+export type AndroidSyncMessage =
+  | { type: typeof NATIVE_MESSAGE_TYPE; version: 1; status: 'missing-location' }
+  | { type: typeof NATIVE_MESSAGE_TYPE; version: 1; settings: AndroidAzanSettings };
+
+let messagePort: MessagePort | null = null;
+let lastSentMessage = '';
+let pendingMessage = '';
+let listenerInstalled = false;
+
+export type AndroidSyncResult =
+  | 'not-twa'
+  | 'missing-location'
+  | 'duplicate'
+  | 'waiting'
+  | 'dispatched';
 
 export function resetAndroidSyncDedup(): void {
-  lastDispatchedSyncUrl = '';
+  messagePort?.close();
+  messagePort = null;
+  lastSentMessage = '';
+  pendingMessage = '';
 }
 
 export function isAndroidTwaEnvironment(): boolean {
   if (typeof window === 'undefined') return false;
   const referrer = typeof document !== 'undefined' ? document.referrer : '';
-  if (referrer.startsWith('android-app://')) return true;
+  if (
+    referrer === 'android-app://io.github.usamaawol.goldenakhira' ||
+    referrer.startsWith('android-app://io.github.usamaawol.goldenakhira/')
+  ) {
+    return true;
+  }
   try {
     if (sessionStorage.getItem('golden-akhira-twa-session') === '1') return true;
   } catch {
     // Ignore storage restrictions
   }
-  const isStandalone =
-    Boolean(window.matchMedia?.('(display-mode: standalone)')?.matches) ||
-    Boolean(window.matchMedia?.('(display-mode: fullscreen)')?.matches);
-  return isStandalone && /Android/i.test(navigator.userAgent || '');
+  return false;
 }
 
 function encodePrayersMask(prayers?: Partial<Record<PrayerId, boolean>> | null): number {
@@ -65,25 +101,44 @@ function readStoredReminderSettings(): PrayerReminderSettings {
   return DEFAULT_REMINDER_SETTINGS;
 }
 
-export function buildAndroidAzanSettingsUrl(
+function readStoredLocation(): { lat: number; lng: number } | null {
+  try {
+    const raw = localStorage.getItem('last-location');
+    const location = raw ? JSON.parse(raw) : null;
+    if (
+      Number.isFinite(location?.lat) &&
+      Number.isFinite(location?.lng) &&
+      Math.abs(location.lat) <= 90 &&
+      Math.abs(location.lng) <= 180
+    ) {
+      return { lat: location.lat, lng: location.lng };
+    }
+  } catch {
+    // Ignore unavailable or malformed location data
+  }
+  return null;
+}
+
+export function buildAndroidAzanSettingsPayload(
   enabled: boolean,
   prayers: Record<PrayerId, boolean>,
   volume: number,
   reminderOverride?: PrayerReminderSettings,
-): string {
-  let lat = 21.4225;
-  let lng = 39.8262;
+  locationOverride?: { lat: number; lng: number },
+): AndroidSyncMessage {
+  const location = locationOverride ?? readStoredLocation();
+  if (
+    !location ||
+    !Number.isFinite(location.lat) ||
+    !Number.isFinite(location.lng) ||
+    Math.abs(location.lat) > 90 ||
+    Math.abs(location.lng) > 180
+  ) {
+    return { type: NATIVE_MESSAGE_TYPE, version: 1, status: 'missing-location' };
+  }
+
   let method = 'MuslimWorldLeague';
   let madhab = 'Shafi';
-
-  try {
-    const locRaw = localStorage.getItem('last-location');
-    const loc = locRaw ? JSON.parse(locRaw) : null;
-    if (typeof loc?.lat === 'number') lat = loc.lat;
-    if (typeof loc?.lng === 'number') lng = loc.lng;
-  } catch {
-    // Use default coordinates
-  }
 
   try {
     const psRaw = localStorage.getItem('prayer-settings');
@@ -95,30 +150,29 @@ export function buildAndroidAzanSettingsUrl(
   }
 
   const reminder = reminderOverride ?? readStoredReminderSettings();
-
-  const params = new URLSearchParams({
-    lat: String(lat),
-    lng: String(lng),
+  const settings: AndroidAzanSettings = {
+    enabled,
+    prayersMask: encodePrayersMask(prayers),
+    volume,
+    location: { lat: location.lat, lng: location.lng },
     method,
     madhab,
-    enabled: enabled ? '1' : '0',
-    prayers: String(encodePrayersMask(prayers)),
-    volume: String(volume),
-    remEnabled: reminder.enabled ? '1' : '0',
-    remPrayers: String(encodePrayersMask(reminder)),
-    remOffset: String(reminder.offsetMinutes),
-  });
-  return `goldenakhira://azan-sync?${params.toString()}`;
+    reminder: {
+      enabled: reminder.enabled,
+      prayersMask: encodePrayersMask(reminder),
+      offsetMinutes: reminder.offsetMinutes,
+    },
+  };
+  return { type: NATIVE_MESSAGE_TYPE, version: 1, settings };
 }
 
-export function syncAndroidAzanAndReminders(overrides?: {
+function readAzanSettings(overrides?: {
   enabled?: boolean;
   prayers?: Record<PrayerId, boolean>;
   volume?: number;
   reminder?: PrayerReminderSettings;
-}): boolean {
-  if (!isAndroidTwaEnvironment()) return false;
-
+  location?: { lat: number; lng: number };
+}): AndroidSyncMessage {
   let azanEnabled = DEFAULT_AZAN_SETTINGS.azanEnabled;
   let azanPrayers = DEFAULT_AZAN_SETTINGS.prayers;
   let azanVolume = DEFAULT_AZAN_SETTINGS.volume;
@@ -137,14 +191,93 @@ export function syncAndroidAzanAndReminders(overrides?: {
     // Fall back to defaults
   }
 
-  const url = buildAndroidAzanSettingsUrl(
+  return buildAndroidAzanSettingsPayload(
     overrides?.enabled ?? azanEnabled,
     overrides?.prayers ?? azanPrayers,
     overrides?.volume ?? azanVolume,
     overrides?.reminder,
+    overrides?.location,
   );
-  if (lastDispatchedSyncUrl === url) return false;
-  lastDispatchedSyncUrl = url;
-  window.location.href = url;
+}
+
+function sendMessage(message: string): boolean {
+  if (!messagePort) {
+    pendingMessage = message;
+    return false;
+  }
+  const port = messagePort;
+  try {
+    port.postMessage(message);
+  } catch (error) {
+    if (!(error instanceof DOMException) || error.name !== 'InvalidStateError') {
+      throw error;
+    }
+    if (messagePort === port) {
+      messagePort = null;
+      lastSentMessage = '';
+    }
+    pendingMessage = message;
+    console.warn('Android settings sync channel is closed; waiting for a replacement channel.', error);
+    return false;
+  }
+  lastSentMessage = message;
+  pendingMessage = '';
   return true;
 }
+
+function handleNativeMessage(event: MessageEvent): void {
+  if (
+    window.location.origin !== TRUSTED_WEB_ORIGIN ||
+    event.origin !== TRUSTED_WEB_ORIGIN ||
+    event.data !== NATIVE_SYNC_REQUEST ||
+    event.ports.length !== 1
+  ) {
+    return;
+  }
+
+  const previousPort = messagePort;
+  messagePort = event.ports[0];
+  lastSentMessage = '';
+  previousPort?.close();
+  messagePort.start();
+
+  const message = pendingMessage || JSON.stringify(readAzanSettings());
+  sendMessage(message);
+}
+
+export function initializeAndroidSyncBridge(): void {
+  if (typeof window === 'undefined' || listenerInstalled) return;
+  window.addEventListener('message', handleNativeMessage);
+  listenerInstalled = true;
+}
+
+export function syncAndroidAzanAndReminders(overrides?: {
+  enabled?: boolean;
+  prayers?: Record<PrayerId, boolean>;
+  volume?: number;
+  reminder?: PrayerReminderSettings;
+  location?: { lat: number; lng: number };
+}): AndroidSyncResult {
+  if (!isAndroidTwaEnvironment()) return 'not-twa';
+
+  const payload = readAzanSettings(overrides);
+  const message = JSON.stringify(payload);
+  if ('status' in payload) {
+    pendingMessage = '';
+    return 'missing-location';
+  }
+  if (
+    message === lastSentMessage ||
+    message === pendingMessage
+  ) {
+    return 'duplicate';
+  }
+  if (!messagePort) {
+    pendingMessage = message;
+    return 'waiting';
+  }
+
+  return sendMessage(message) ? 'dispatched' : 'waiting';
+}
+
+initializeAndroidSyncBridge();

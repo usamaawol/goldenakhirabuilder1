@@ -17,13 +17,14 @@ service cloud.firestore {
     }
     
     function isValidUser(data) {
-      return data.keys().hasAll(['name', 'email', 'streak', 'totalPoints', 'role', 'referralCode', 'lastActiveDate']) &&
+      return data.keys().hasAll(['name', 'email', 'streak', 'totalPoints', 'role', 'referralCode', 'lastActiveDate', 'createdAt']) &&
         data.name is string &&
         data.email is string &&
         data.streak is number &&
         data.totalPoints is number &&
         data.role in ['user', 'admin'] &&
-        data.referralCode is string;
+        data.referralCode is string &&
+        data.createdAt is timestamp;
     }
 
     // Phase 5.2: validate private journal documents without exposing content
@@ -84,13 +85,16 @@ service cloud.firestore {
         isValidUser(request.resource.data) &&
         request.resource.data.role == 'user' &&
         request.resource.data.totalPoints == 0 &&
-        request.resource.data.streak == 0;
+        request.resource.data.streak == 0 &&
+        request.resource.data.createdAt == request.time;
       
       // Users can update their own profile, but cannot change role, referralCode, totalPoints, or streak directly
       allow update: if isOwner(userId) && 
         request.resource.data.role == resource.data.role &&
         request.resource.data.referralCode == resource.data.referralCode &&
         request.resource.data.email == resource.data.email &&
+        request.resource.data.get('referredBy', null) == resource.data.get('referredBy', null) &&
+        request.resource.data.get('createdAt', null) == resource.data.get('createdAt', null) &&
         (isAdmin() || (
           request.resource.data.totalPoints == resource.data.totalPoints &&
           request.resource.data.streak == resource.data.streak
@@ -238,10 +242,18 @@ service cloud.firestore {
       allow delete: if isOwner(resource.data.userId);
     }
     
-    // Quran progress tracking
+    // Clients may save Quran progress but cannot authoritatively set SAS scores.
     match /quranProgress/{userId} {
       allow read: if isAuthenticated();
-      allow write: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        request.resource.data.userId == userId &&
+        !request.resource.data.keys().hasAny(['sasPoints', 'streak', 'sasUpdatedAt']);
+      allow update: if isOwner(userId) &&
+        request.resource.data.userId == resource.data.userId &&
+        request.resource.data.get('sasPoints', null) == resource.data.get('sasPoints', null) &&
+        request.resource.data.get('streak', null) == resource.data.get('streak', null) &&
+        request.resource.data.get('sasUpdatedAt', null) == resource.data.get('sasUpdatedAt', null);
+      allow delete: if isOwner(userId);
     }
 
     // Quran memorization ranges (Phase 3.3)
@@ -369,14 +381,42 @@ service cloud.firestore {
       allow write: if false;
     }
     
-    // Referrals tracking
+    // A referral is attributable to a new profile and recorded once per user.
     match /referrals/{referralId} {
-      allow read: if isAuthenticated() && (isOwner(resource.data.referredUserId) || isOwner(resource.data.referrerUserId) || isAdmin());
-      allow create: if isAuthenticated() && 
+      allow read: if isAuthenticated() && (
+        referralId == request.auth.uid ||
+        isOwner(resource.data.referredUserId) ||
+        isOwner(resource.data.referrerUserId) ||
+        isAdmin()
+      );
+      allow create: if isAuthenticated() &&
+        referralId == request.auth.uid &&
         request.resource.data.referredUserId == request.auth.uid &&
-        request.resource.data.referrerUserId != request.auth.uid && // Cannot refer self
-        request.resource.data.keys().hasAll(['referredUserId', 'referrerUserId', 'timestamp']) &&
-        exists(/databases/$(database)/documents/users/$(request.resource.data.referrerUserId)); // Referrer must exist
+        request.resource.data.referrerUserId is string &&
+        request.resource.data.referrerUserId != request.auth.uid &&
+        request.resource.data.keys().hasAll([
+          'referredUserId', 'referrerUserId', 'referralCode',
+          'rewardPoints', 'status', 'timestamp', 'createdAt'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'referredUserId', 'referrerUserId', 'referralCode',
+          'rewardPoints', 'status', 'timestamp', 'createdAt'
+        ]) &&
+        request.resource.data.referralCode is string &&
+        request.resource.data.referralCode.matches('^[A-Z0-9]{4,16}$') &&
+        request.resource.data.rewardPoints == 100 &&
+        request.resource.data.status == 'awarded' &&
+        request.resource.data.timestamp == request.time &&
+        request.resource.data.createdAt == request.time &&
+        exists(/databases/$(database)/documents/users/$(request.resource.data.referrerUserId)) &&
+        get(/databases/$(database)/documents/users/$(request.resource.data.referrerUserId)).data.referralCode ==
+          request.resource.data.referralCode &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.referredBy ==
+          request.resource.data.referralCode &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.createdAt is timestamp &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.createdAt <= request.time &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.createdAt >=
+          request.time - duration.value(1, 'd');
       allow update, delete: if isAdmin();
     }
     

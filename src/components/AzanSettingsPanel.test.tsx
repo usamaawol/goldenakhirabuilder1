@@ -1,9 +1,10 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import AzanSettingsPanel, {
-  buildAndroidAzanSettingsUrl,
+import AzanSettingsPanel from "@/components/AzanSettingsPanel";
+import {
+  buildAndroidAzanSettingsPayload,
   isAndroidTwaEnvironment,
-} from "@/components/AzanSettingsPanel";
+} from "@/lib/androidBridge";
 
 const mockUpdateSettings = vi.fn();
 let mockAzanEnabled = false;
@@ -59,10 +60,9 @@ vi.mock("@/contexts/azanContext", () => ({
   }),
 }));
 
-describe("AzanSettingsPanel clean UX & automatic native scheduling", () => {
+describe("AzanSettingsPanel native scheduling", () => {
   const originalReferrer = Object.getOwnPropertyDescriptor(document, "referrer");
-  const originalLocation = window.location;
-  let assignedHref = "";
+  let openSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     localStorage.clear();
@@ -70,62 +70,49 @@ describe("AzanSettingsPanel clean UX & automatic native scheduling", () => {
     mockUpdateSettings.mockReset();
     mockAzanEnabled = false;
     mockPermission = "default";
-    assignedHref = "";
-
-    Object.defineProperty(window, "location", {
-      configurable: true,
-      value: {
-        ...originalLocation,
-        get href() {
-          return assignedHref;
-        },
-        set href(val: string) {
-          assignedHref = val;
-        },
-      },
-    });
+    openSpy = vi.spyOn(window, "open").mockReturnValue(window);
   });
 
   afterEach(() => {
     if (originalReferrer) {
       Object.defineProperty(document, "referrer", originalReferrer);
     }
-    Object.defineProperty(window, "location", {
-      configurable: true,
-      value: originalLocation,
-    });
     vi.restoreAllMocks();
   });
 
-  it("contains no Sync UI, no test buttons, and no custom Android control-center navigation", () => {
+  it("offers a direct native sync action without unrelated test controls", () => {
     Object.defineProperty(document, "referrer", {
       configurable: true,
       get: () => "android-app://io.github.usamaawol.goldenakhira",
     });
 
     render(<AzanSettingsPanel />);
-    expect(screen.queryByText(/sync/i)).toBeNull();
+    expect(screen.getByTestId("sync-android-azan-button")).toBeInTheDocument();
     expect(screen.queryByText(/Review Device Permissions/i)).toBeNull();
     expect(screen.queryByTestId("test-azan-button")).toBeNull();
     expect(screen.getByTestId("azan-permission-status")).toHaveTextContent(/Location/i);
     expect(screen.getByTestId("azan-permission-status")).toHaveTextContent(/Notifications/i);
+    expect(openSpy).not.toHaveBeenCalled();
   });
 
-  it("automatically schedules or cancels native alarms when Background Azan is toggled ON or OFF in TWA", () => {
+  it("builds the native settings snapshot without navigating when Azan is toggled", () => {
     localStorage.setItem("last-location", JSON.stringify({ lat: 9.03, lng: 38.74 }));
     localStorage.setItem("prayer-settings", JSON.stringify({ method: "Egyptian", madhab: "Hanafi" }));
 
-    const urlOn = buildAndroidAzanSettingsUrl(
+    const snapshot = buildAndroidAzanSettingsPayload(
       true,
       { fajr: true, dhuhr: false, asr: true, maghrib: true, isha: true },
       0.85,
     );
-    expect(urlOn).toContain("lat=9.03");
-    expect(urlOn).toContain("lng=38.74");
-    expect(urlOn).toContain("method=Egyptian");
-    expect(urlOn).toContain("madhab=Hanafi");
-    expect(urlOn).toContain("enabled=1");
-    expect(urlOn).toContain("prayers=29");
+    expect(snapshot).toMatchObject({
+      settings: {
+        location: { lat: 9.03, lng: 38.74 },
+        method: "Egyptian",
+        madhab: "Hanafi",
+        enabled: true,
+        prayersMask: 29,
+      },
+    });
 
     Object.defineProperty(document, "referrer", {
       configurable: true,
@@ -136,6 +123,6 @@ describe("AzanSettingsPanel clean UX & automatic native scheduling", () => {
 
     render(<AzanSettingsPanel />);
     fireEvent.click(screen.getByTestId("azan-auto-switch"));
-    expect(assignedHref).toContain("enabled=0");
+    expect(openSpy).not.toHaveBeenCalled();
   });
 });

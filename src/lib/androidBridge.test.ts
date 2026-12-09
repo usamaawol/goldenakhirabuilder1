@@ -1,54 +1,76 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  buildAndroidAzanSettingsUrl,
+  initializeAndroidSyncBridge,
   resetAndroidSyncDedup,
   syncAndroidAzanAndReminders,
-} from "@/lib/androidBridge";
+} from '@/lib/androidBridge';
 
-describe("androidBridge native reminder sync", () => {
-  const originalReferrer = Object.getOwnPropertyDescriptor(document, "referrer");
-  const originalLocation = window.location;
-  let assignedHref = "";
+const REQUEST = 'golden-akhira-azan-sync-v1';
+const TRUSTED_ORIGIN = 'https://goldenakhirabuilder1.vercel.app';
+
+function deliverNativeRequest(port: MessagePort, senderOrigin = TRUSTED_ORIGIN): void {
+  const event = new MessageEvent('message', { data: REQUEST, origin: senderOrigin });
+  Object.defineProperty(event, 'ports', { value: [port] });
+  window.dispatchEvent(event);
+}
+
+function createPort() {
+  return {
+    postMessage: vi.fn(),
+    start: vi.fn(),
+    close: vi.fn(),
+  } as unknown as MessagePort & {
+    postMessage: ReturnType<typeof vi.fn>;
+    start: ReturnType<typeof vi.fn>;
+    close: ReturnType<typeof vi.fn>;
+  };
+}
+
+describe('androidBridge native reminder sync', () => {
+  let openSpy: ReturnType<typeof vi.spyOn>;
+  const originalWindowLocation = window.location;
 
   beforeEach(() => {
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: new URL(TRUSTED_ORIGIN),
+    });
     localStorage.clear();
     sessionStorage.clear();
     resetAndroidSyncDedup();
-    assignedHref = "";
-
-    Object.defineProperty(window, "location", {
-      configurable: true,
-      value: {
-        ...originalLocation,
-        get href() {
-          return assignedHref;
-        },
-        set href(val: string) {
-          assignedHref = val;
-        },
-      },
-    });
+    initializeAndroidSyncBridge();
+    openSpy = vi.spyOn(window, 'open').mockReturnValue(window);
   });
 
   afterEach(() => {
-    if (originalReferrer) {
-      Object.defineProperty(document, "referrer", originalReferrer);
-    }
-    Object.defineProperty(window, "location", {
-      configurable: true,
-      value: originalLocation,
-    });
     vi.restoreAllMocks();
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: originalWindowLocation,
+    });
   });
 
-  it("encodes reminder settings (remEnabled, remPrayers, remOffset) in the goldenakhira://azan-sync URL", () => {
-    localStorage.setItem("last-location", JSON.stringify({ lat: 24.7136, lng: 46.6753 }));
+  it('does not navigate, open a window, or replace the TWA while waiting for the native channel', () => {
+    sessionStorage.setItem('golden-akhira-twa-session', '1');
+    localStorage.setItem('last-location', JSON.stringify({ lat: 24.7136, lng: 46.6753 }));
+
+    expect(syncAndroidAzanAndReminders()).toBe('waiting');
+    expect(window.location.href).toBe(TRUSTED_ORIGIN + '/');
+    expect(openSpy).not.toHaveBeenCalled();
+
+    const port = createPort();
+    deliverNativeRequest(port);
+    expect(port.start).toHaveBeenCalledOnce();
+    expect(port.postMessage).toHaveBeenCalledOnce();
+    expect(window.location.href).toBe(TRUSTED_ORIGIN + '/');
+    expect(openSpy).not.toHaveBeenCalled();
+  });
+
+  it('sends one startup snapshot and suppresses repeated identical synchronization', () => {
+    localStorage.setItem('last-location', JSON.stringify({ lat: 9.03, lng: 38.74 }));
+    localStorage.setItem('prayer-settings', JSON.stringify({ method: 'UmmAlQura', madhab: 'Shafi' }));
     localStorage.setItem(
-      "prayer-settings",
-      JSON.stringify({ method: "UmmAlQura", madhab: "Shafi" }),
-    );
-    localStorage.setItem(
-      "prayer-reminder-settings",
+      'prayer-reminder-settings',
       JSON.stringify({
         enabled: true,
         offsetMinutes: 15,
@@ -59,60 +81,108 @@ describe("androidBridge native reminder sync", () => {
         isha: true,
       }),
     );
+    sessionStorage.setItem('golden-akhira-twa-session', '1');
 
-    const url = buildAndroidAzanSettingsUrl(
-      false,
-      { fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true },
-      0.85,
-    );
+    const port = createPort();
+    deliverNativeRequest(port);
+    const message = JSON.parse(port.postMessage.mock.calls[0][0]);
 
-    const parsed = new URL(url);
-    expect(parsed.protocol).toBe("goldenakhira:");
-    expect(parsed.hostname).toBe("azan-sync");
-    expect(parsed.searchParams.get("lat")).toBe("24.7136");
-    expect(parsed.searchParams.get("lng")).toBe("46.6753");
-    expect(parsed.searchParams.get("method")).toBe("UmmAlQura");
-    expect(parsed.searchParams.get("remEnabled")).toBe("1");
-    // fajr (1) + asr (4) + isha (16) = 21
-    expect(parsed.searchParams.get("remPrayers")).toBe("21");
-    expect(parsed.searchParams.get("remOffset")).toBe("15");
+    expect(message).toMatchObject({
+      type: 'golden-akhira/azan-settings',
+      version: 1,
+      settings: {
+        location: { lat: 9.03, lng: 38.74 },
+        method: 'UmmAlQura',
+        reminder: { enabled: true, prayersMask: 21, offsetMinutes: 15 },
+      },
+    });
+    expect(syncAndroidAzanAndReminders()).toBe('duplicate');
+    expect(port.postMessage).toHaveBeenCalledOnce();
+    expect(openSpy).not.toHaveBeenCalled();
   });
 
-  it("dispatches syncAndroidAzanAndReminders only inside Android TWA and deduplicates identical payloads", () => {
-    expect(syncAndroidAzanAndReminders()).toBe(false);
-    expect(assignedHref).toBe("");
+  it('sends a complete snapshot on every replacement channel while deduplicating within that channel', () => {
+    localStorage.setItem('last-location', JSON.stringify({ lat: 9.03, lng: 38.74 }));
+    sessionStorage.setItem('golden-akhira-twa-session', '1');
+    const firstPort = createPort();
+    deliverNativeRequest(firstPort);
+    const firstSnapshot = firstPort.postMessage.mock.calls[0][0];
 
-    sessionStorage.setItem("golden-akhira-twa-session", "1");
-    const first = syncAndroidAzanAndReminders({
-      reminder: {
-        enabled: true,
-        offsetMinutes: 20,
-        fajr: true,
-        dhuhr: true,
-        asr: false,
-        maghrib: true,
-        isha: false,
-      },
-    });
-    expect(first).toBe(true);
-    expect(assignedHref).toContain("remEnabled=1");
-    expect(assignedHref).toContain("remPrayers=11");
-    expect(assignedHref).toContain("remOffset=20");
+    expect(syncAndroidAzanAndReminders()).toBe('duplicate');
+    expect(firstPort.postMessage).toHaveBeenCalledOnce();
 
-    // Duplicate payload should not re-trigger navigation
-    assignedHref = "";
-    const second = syncAndroidAzanAndReminders({
-      reminder: {
-        enabled: true,
-        offsetMinutes: 20,
-        fajr: true,
-        dhuhr: true,
-        asr: false,
-        maghrib: true,
-        isha: false,
-      },
+    const replacementPort = createPort();
+    deliverNativeRequest(replacementPort);
+
+    expect(firstPort.close).toHaveBeenCalledOnce();
+    expect(replacementPort.postMessage).toHaveBeenCalledOnce();
+    expect(replacementPort.postMessage).toHaveBeenCalledWith(firstSnapshot);
+    expect(syncAndroidAzanAndReminders()).toBe('duplicate');
+    expect(replacementPort.postMessage).toHaveBeenCalledOnce();
+  });
+
+  it('queues a changed snapshot if the active port is closed and sends it on replacement', () => {
+    localStorage.setItem('last-location', JSON.stringify({ lat: 9.03, lng: 38.74 }));
+    sessionStorage.setItem('golden-akhira-twa-session', '1');
+    const firstPort = createPort();
+    deliverNativeRequest(firstPort);
+    firstPort.postMessage.mockImplementationOnce(() => {
+      throw new DOMException('The port is closed.', 'InvalidStateError');
     });
-    expect(second).toBe(false);
-    expect(assignedHref).toBe("");
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    expect(syncAndroidAzanAndReminders({ volume: 0.5 })).toBe('waiting');
+    expect(warnSpy).toHaveBeenCalledOnce();
+
+    const replacementPort = createPort();
+    deliverNativeRequest(replacementPort);
+    expect(JSON.parse(replacementPort.postMessage.mock.calls[0][0]).settings.volume).toBe(0.5);
+  });
+
+  it('handles missing or invalid location without sending native settings', () => {
+    sessionStorage.setItem('golden-akhira-twa-session', '1');
+    expect(syncAndroidAzanAndReminders()).toBe('missing-location');
+
+    localStorage.setItem('last-location', JSON.stringify({ lat: 91, lng: 0 }));
+    expect(syncAndroidAzanAndReminders()).toBe('missing-location');
+
+    const port = createPort();
+    deliverNativeRequest(port);
+    expect(port.postMessage).toHaveBeenCalledOnce();
+    expect(JSON.parse(port.postMessage.mock.calls[0][0])).toEqual({
+      type: 'golden-akhira/azan-settings',
+      version: 1,
+      status: 'missing-location',
+    });
+    expect(openSpy).not.toHaveBeenCalled();
+  });
+
+  it('ignores requests from a different origin', () => {
+    localStorage.setItem('last-location', JSON.stringify({ lat: 9.03, lng: 38.74 }));
+    const port = createPort();
+
+    deliverNativeRequest(port, 'https://untrusted.example');
+
+    expect(port.start).not.toHaveBeenCalled();
+    expect(port.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('rejects a trusted-origin request when the current page is not the trusted production origin', () => {
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: new URL('https://untrusted.example'),
+    });
+    const port = createPort();
+
+    deliverNativeRequest(port);
+
+    expect(port.start).not.toHaveBeenCalled();
+    expect(port.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('does not synchronize normal browser windows or standalone PWAs', () => {
+    localStorage.setItem('last-location', JSON.stringify({ lat: 9.03, lng: 38.74 }));
+    expect(syncAndroidAzanAndReminders()).toBe('not-twa');
+    expect(openSpy).not.toHaveBeenCalled();
   });
 });

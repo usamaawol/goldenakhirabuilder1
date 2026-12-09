@@ -46,6 +46,10 @@ public final class AzanScheduler {
         scheduleReminders(context);
     }
 
+    public static void scheduleAzan(Context context) {
+        scheduleAzanAlarms(context);
+    }
+
     private static void scheduleAzanAlarms(Context context) {
         cancelAll(context);
         if (!AzanConfigStore.isEnabled(context)) return;

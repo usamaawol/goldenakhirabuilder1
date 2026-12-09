@@ -65,10 +65,10 @@ export async function listAdminUsers(): Promise<AdminUserSummary[]> {
 }
 
 export async function listUserSasScores(): Promise<Map<string, number>> {
-  const snapshot = await getDocs(query(collection(db, "quranProgress"), firestoreLimit(MAX_USERS)));
+  const snapshot = await getDocs(query(collection(db, "users"), firestoreLimit(MAX_USERS)));
   const map = new Map<string, number>();
   for (const item of snapshot.docs) {
-    const raw = item.data()?.sasPoints;
+    const raw = item.data()?.totalPoints;
     if (typeof raw === "number" && Number.isFinite(raw)) {
       map.set(item.id, raw);
     }

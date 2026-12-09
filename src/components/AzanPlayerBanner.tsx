@@ -2,11 +2,12 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Volume2, VolumeX, Play, RotateCcw, AlertTriangle, Loader2 } from 'lucide-react';
 import { useAzan } from '@/contexts/azanContext';
 import { useLang } from '@/contexts/langContext';
+import { syncAndroidAzanAndReminders } from '@/lib/androidBridge';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
 
 export default function AzanPlayerBanner() {
-  const { state, silenceAzan, replayAzan, setVolume } = useAzan();
+  const { settings, state, silenceAzan, replayAzan, setVolume } = useAzan();
   const { lang, dir } = useLang();
 
   const visible = state.status !== 'idle' && state.activeAzan !== null;
@@ -66,6 +67,13 @@ export default function AzanPlayerBanner() {
             max={100}
             step={5}
             onValueChange={([v]) => setVolume((v ?? 85) / 100)}
+            onValueCommit={([v]) =>
+              syncAndroidAzanAndReminders({
+                enabled: settings.azanEnabled,
+                prayers: settings.prayers,
+                volume: (v ?? 85) / 100,
+              })
+            }
             aria-label={lang === 'ar' ? 'مستوى صوت الأذان' : 'Azan volume'}
             className="flex-1 [&_[role=slider]]:border-gold-premium [&_[role=slider]]:bg-ivory [&>span]:bg-ivory/25 [&>span>span]:bg-gold-premium"
           />
