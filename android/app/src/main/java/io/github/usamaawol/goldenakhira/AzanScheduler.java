@@ -13,6 +13,7 @@ import java.util.Locale;
 
 public final class AzanScheduler {
     private static final int REQUEST_CODE_BASE = 4100;
+    private static final int REMINDER_REQUEST_CODE_BASE = 4200;
 
     private AzanScheduler() {}
 
@@ -28,7 +29,24 @@ public final class AzanScheduler {
         }
     }
 
+    public static void cancelReminders(Context context) {
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        for (int i = 0; i < 5; i++) {
+            PendingIntent pi = buildReminderPendingIntent(context, i, "", "", 0, PendingIntent.FLAG_NO_CREATE);
+            if (pi != null) {
+                am.cancel(pi);
+                pi.cancel();
+            }
+        }
+    }
+
     public static void scheduleAll(Context context) {
+        scheduleAzanAlarms(context);
+        scheduleReminders(context);
+    }
+
+    private static void scheduleAzanAlarms(Context context) {
         cancelAll(context);
         if (!AzanConfigStore.isEnabled(context)) return;
 
@@ -86,6 +104,91 @@ public final class AzanScheduler {
                 am.set(AlarmManager.RTC_WAKEUP, targetTime, alarmPi);
             }
         }
+    }
+
+    public static void scheduleReminders(Context context) {
+        cancelReminders(context);
+        if (!AzanConfigStore.isReminderEnabled(context)) return;
+
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+
+        double lat = AzanConfigStore.getLat(context);
+        double lng = AzanConfigStore.getLng(context);
+        String method = AzanConfigStore.getMethod(context);
+        String madhab = AzanConfigStore.getMadhab(context);
+        int offsetMinutes = AzanConfigStore.getReminderOffsetMinutes(context);
+        long leadMs = offsetMinutes * 60_000L;
+
+        long now = System.currentTimeMillis();
+        Calendar today = Calendar.getInstance();
+        Calendar tomorrow = (Calendar) today.clone();
+        tomorrow.add(Calendar.DAY_OF_YEAR, 1);
+
+        long[] todayTimes = PrayerTimeCalculator.calculateForDate(today, lat, lng, method, madhab);
+        long[] tomorrowTimes = PrayerTimeCalculator.calculateForDate(tomorrow, lat, lng, method, madhab);
+
+        SimpleDateFormat dateFmt = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+
+        for (int i = 0; i < 5; i++) {
+            if (!AzanConfigStore.isReminderPrayerEnabled(context, i)) continue;
+
+            long todayTarget = todayTimes[i] - leadMs;
+            long tomorrowTarget = tomorrowTimes[i] - leadMs;
+            long targetTime = todayTarget > now + 2000L ? todayTarget : tomorrowTarget;
+            String dateKey = dateFmt.format(new Date(targetTime));
+            String prayerKey = PrayerTimeCalculator.PRAYER_KEYS[i];
+            String dedupeKey = dateKey + ":reminder:" + prayerKey;
+
+            if (dedupeKey.equals(AzanConfigStore.getLastFiredReminderKey(context))) {
+                targetTime = tomorrowTarget;
+                dateKey = dateFmt.format(new Date(targetTime));
+                dedupeKey = dateKey + ":reminder:" + prayerKey;
+            }
+
+            PendingIntent remPi = buildReminderPendingIntent(
+                    context,
+                    i,
+                    prayerKey,
+                    dedupeKey,
+                    offsetMinutes,
+                    PendingIntent.FLAG_UPDATE_CURRENT);
+            if (remPi == null) continue;
+
+            if (canScheduleExact(am)) {
+                Intent showIntent = new Intent(context, LauncherActivity.class);
+                PendingIntent showPi = PendingIntent.getActivity(
+                        context,
+                        REMINDER_REQUEST_CODE_BASE + 100 + i,
+                        showIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                am.setAlarmClock(new AlarmManager.AlarmClockInfo(targetTime, showPi), remPi);
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, targetTime, remPi);
+            } else {
+                am.set(AlarmManager.RTC_WAKEUP, targetTime, remPi);
+            }
+        }
+    }
+
+    private static PendingIntent buildReminderPendingIntent(
+            Context context,
+            int prayerIndex,
+            String prayerKey,
+            String dedupeKey,
+            int offsetMinutes,
+            int baseFlags) {
+        Intent intent = new Intent(context, AzanAlarmReceiver.class);
+        intent.setAction(AzanAlarmReceiver.ACTION_PRAYER_REMINDER);
+        intent.putExtra(AzanAlarmReceiver.EXTRA_PRAYER_INDEX, prayerIndex);
+        intent.putExtra(AzanAlarmReceiver.EXTRA_PRAYER_KEY, prayerKey);
+        intent.putExtra(AzanAlarmReceiver.EXTRA_DEDUPE_KEY, dedupeKey);
+        intent.putExtra(AzanAlarmReceiver.EXTRA_OFFSET_MINUTES, offsetMinutes);
+        return PendingIntent.getBroadcast(
+                context,
+                REMINDER_REQUEST_CODE_BASE + prayerIndex,
+                intent,
+                baseFlags | PendingIntent.FLAG_IMMUTABLE);
     }
 
     public static boolean canScheduleExact(AlarmManager am) {

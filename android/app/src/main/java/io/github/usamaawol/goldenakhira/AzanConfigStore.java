@@ -15,6 +15,10 @@ public final class AzanConfigStore {
     private static final String KEY_LAST_FIRED_KEY = "last_fired_key";
     private static final String KEY_ONBOARDING_COMPLETED = "onboarding_completed";
     private static final String KEY_MANUAL_LOCATION_CONFIRMED = "manual_location_confirmed";
+    private static final String KEY_REMINDER_ENABLED = "reminder_enabled";
+    private static final String KEY_REMINDER_MASK = "reminder_prayers_mask";
+    private static final String KEY_REMINDER_OFFSET_MINUTES = "reminder_offset_minutes";
+    private static final String KEY_LAST_FIRED_REMINDER_KEY = "last_fired_reminder_key";
 
     // Default Makkah coordinates if user hasn't synced yet
     public static final double DEFAULT_LAT = 21.4225;
@@ -87,6 +91,44 @@ public final class AzanConfigStore {
 
     public static void setManualLocationConfirmed(Context context, boolean confirmed) {
         prefs(context).edit().putBoolean(KEY_MANUAL_LOCATION_CONFIRMED, confirmed).apply();
+    }
+
+    public static boolean isReminderEnabled(Context context) {
+        return prefs(context).getBoolean(KEY_REMINDER_ENABLED, false);
+    }
+
+    public static int getReminderPrayersMask(Context context) {
+        return prefs(context).getInt(KEY_REMINDER_MASK, ALL_PRAYERS_MASK);
+    }
+
+    public static boolean isReminderPrayerEnabled(Context context, int prayerIndex) {
+        return (getReminderPrayersMask(context) & (1 << prayerIndex)) != 0;
+    }
+
+    public static int getReminderOffsetMinutes(Context context) {
+        return prefs(context).getInt(KEY_REMINDER_OFFSET_MINUTES, 0);
+    }
+
+    public static String getLastFiredReminderKey(Context context) {
+        return prefs(context).getString(KEY_LAST_FIRED_REMINDER_KEY, "");
+    }
+
+    public static void setLastFiredReminderKey(Context context, String key) {
+        prefs(context).edit().putString(KEY_LAST_FIRED_REMINDER_KEY, key).apply();
+    }
+
+    public static void saveReminderConfig(
+            Context context,
+            boolean enabled,
+            int prayersMask,
+            int offsetMinutes) {
+        int clampedOffset = Math.max(0, Math.min(60, offsetMinutes));
+        prefs(context)
+                .edit()
+                .putBoolean(KEY_REMINDER_ENABLED, enabled)
+                .putInt(KEY_REMINDER_MASK, prayersMask)
+                .putInt(KEY_REMINDER_OFFSET_MINUTES, clampedOffset)
+                .apply();
     }
 
     public static void saveConfig(

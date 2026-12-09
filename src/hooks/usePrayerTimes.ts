@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import type { PrayerTimes } from 'adhan';
 import { calculatePrayerTimes, PrayerTimeSettings, DEFAULT_SETTINGS, PRAYER_NAMES } from '@/lib/prayerService';
 import { prayerNotificationService, PrayerReminderSettings, DEFAULT_REMINDER_SETTINGS } from '@/lib/prayerNotificationService';
+import { syncAndroidAzanAndReminders } from '@/lib/androidBridge';
 import { useLang } from '@/contexts/langContext';
 import { DateTime } from 'luxon';
 
@@ -61,11 +62,13 @@ export function usePrayerTimes(options: { autoFetchLocation?: boolean } = {}) {
     setSettings(newSettings);
     localStorage.setItem('prayer-settings', JSON.stringify(newSettings));
     window.dispatchEvent(new Event('golden-akhira-prayer-config-changed'));
+    syncAndroidAzanAndReminders();
   };
 
   const saveReminderSettings = (newSettings: PrayerReminderSettings) => {
     setReminderSettings(newSettings);
     localStorage.setItem('prayer-reminder-settings', JSON.stringify(newSettings));
+    syncAndroidAzanAndReminders({ reminder: newSettings });
   };
 
   const requestNotificationPermission = async () => {
@@ -188,6 +191,7 @@ export function usePrayerTimes(options: { autoFetchLocation?: boolean } = {}) {
     if (location) {
       localStorage.setItem('last-location', JSON.stringify(location));
       window.dispatchEvent(new Event('golden-akhira-prayer-config-changed'));
+      syncAndroidAzanAndReminders();
       const times = calculatePrayerTimes(location.lat, location.lng, new Date(), settings);
       setPrayerTimes(times);
     }

@@ -58,6 +58,8 @@ public class LauncherActivity
 
         if (AzanConfigStore.isEnabled(this)) {
             AzanScheduler.scheduleAll(this);
+        } else if (AzanConfigStore.isReminderEnabled(this)) {
+            AzanScheduler.scheduleReminders(this);
         }
 
         if (savedInstanceState == null && !AzanConfigStore.isOnboardingCompleted(this)) {
@@ -79,6 +81,8 @@ public class LauncherActivity
         }
         if (AzanConfigStore.isEnabled(this)) {
             AzanScheduler.scheduleAll(this);
+        } else if (AzanConfigStore.isReminderEnabled(this)) {
+            AzanScheduler.scheduleReminders(this);
         }
     }
 

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import type { AzkarSlot, NotificationPreferences } from "@/lib/notificationPreferences";
 import type { NotificationPermissionState } from "@/lib/notificationService";
+import { isAndroidTwaEnvironment } from "@/lib/androidBridge";
 import { cn } from "@/lib/utils";
 
 const AZKAR_SLOTS: AzkarSlot[] = ["morning", "evening", "night"];
@@ -403,12 +404,13 @@ export default function NotificationsPage() {
       <div className="space-y-2 rounded-2xl bg-muted/60 p-4 text-[11px] leading-relaxed text-muted-foreground" role="note">
         <p className="flex items-start gap-2">
           <Info size={15} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
-          <span>{t.localNotificationNotice}</span>
-        </p>
-        <p className="ps-6 text-foreground/80 font-medium">
-          {lang === "ar"
-            ? "النسخة القادمة (تطبيق Android على Google Play) ستضيف منبهات وإشعارات خلفية أصلية تعمل حتى عند إغلاق التطبيق."
-            : "Coming in the Google Play Android release: native background alarms and notifications that fire reliably even when the app is closed."}
+          <span>
+            {isAndroidTwaEnvironment()
+              ? lang === "ar"
+                ? "تتم جدولة تذكيرات الصلاة محلياً على جهاز أندرويد وتعمل في الخلفية حتى عند إغلاق التطبيق أو قفل الشاشة، بشرط السماح بالإشعارات والمنبهات الدقيقة."
+                : "Prayer reminders are scheduled natively on this Android device and fire reliably even when the app is closed or the screen is locked, provided notification and exact-alarm permissions are allowed."
+              : t.localNotificationNotice}
+          </span>
         </p>
       </div>
     </div>

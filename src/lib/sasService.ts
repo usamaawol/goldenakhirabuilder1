@@ -8,6 +8,7 @@ import { getAzkarProgress, syncPendingAzkar } from "./azkarService";
 import {
   calculateSasSummary, deriveSasActivities,
 } from "./sasScoring";
+import { countVerifiedReferrals } from "./referralService";
 import type { SasRankInfo, SasSourceRecords, SasSummary } from "./sasTypes";
 
 const QURAN_PERIODS: Period[] = ["daily", "weekly", "monthly"];
@@ -111,7 +112,7 @@ export async function loadSasSourceRecords(
       safeGet(getQuranGoal(userId, "monthly"), null),
       safeGet(getAzkarProgress(userId), null),
       safeGet(getDailyChallengeCompletions(userId, 300), []),
-      referralCode ? countInvitedUsers(referralCode) : Promise.resolve(0),
+      safeGet(countVerifiedReferrals(userId, referralCode), 0),
     ]);
 
   return {
@@ -140,12 +141,12 @@ export async function loadDerivedSasSummary(
 export async function syncPendingSasActivityAndScore(
   userId: string,
   referralCode?: string | null,
-): Promise<void> {
-  if (!userId) return;
+): Promise<SasSummary | null> {
+  if (!userId) return null;
   await Promise.all([
     syncPendingAzkar(userId),
     syncPendingQuranGoals(userId),
     syncPendingDailyChallenges(userId),
   ]);
-  await loadDerivedSasSummary(userId, new Date(), referralCode);
+  return loadDerivedSasSummary(userId, new Date(), referralCode);
 }

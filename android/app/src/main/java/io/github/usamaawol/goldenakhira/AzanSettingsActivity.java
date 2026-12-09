@@ -43,10 +43,20 @@ public class AzanSettingsActivity extends Activity {
             float vol = (float) parseDoubleOr(data.getQueryParameter("volume"), AzanConfigStore.getVolume(this));
 
             AzanConfigStore.saveConfig(this, enabled, lat, lng, method, madhab, mask, vol);
+
+            String remEnabledParam = data.getQueryParameter("remEnabled");
+            if (remEnabledParam != null) {
+                boolean remEnabled = "1".equals(remEnabledParam) || "true".equalsIgnoreCase(remEnabledParam);
+                int remMask = parseIntOr(data.getQueryParameter("remPrayers"), AzanConfigStore.getReminderPrayersMask(this));
+                int remOffset = parseIntOr(data.getQueryParameter("remOffset"), AzanConfigStore.getReminderOffsetMinutes(this));
+                AzanConfigStore.saveReminderConfig(this, remEnabled, remMask, remOffset);
+            }
+
             if (enabled) {
                 AzanScheduler.scheduleAll(this);
             } else {
                 AzanScheduler.cancelAll(this);
+                AzanScheduler.scheduleReminders(this);
             }
         } catch (Exception ignored) {
         }

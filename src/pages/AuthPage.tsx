@@ -6,7 +6,8 @@ import { tr } from "@/lib/i18n";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { getPendingReferralCode, savePendingReferralCode } from "@/lib/referralService";
 
 export default function AuthPage() {
   const { t, lang, dir } = useLang();
@@ -17,6 +18,16 @@ export default function AuthPage() {
   const [name, setName] = useState("");
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+  const [pendingRef, setPendingRef] = useState<string | null>(() => getPendingReferralCode());
+
+  useEffect(() => {
+    const rawRef = new URLSearchParams(location.search).get("ref");
+    if (rawRef) {
+      const saved = savePendingReferralCode(rawRef);
+      if (saved) setPendingRef(saved);
+    }
+  }, [location.search]);
 
   useEffect(() => {
     if (user) {
@@ -85,6 +96,21 @@ export default function AuthPage() {
               : tr(lang, { en: "Create your Golden Ahkira account", ar: "أنشئ حسابك في Golden Ahkira", om: "Herrega Golden Ahkira banadhaa", am: "የGolden Ahkira መለያዎን ይፍጠሩ" })}
           </p>
         </div>
+
+        {/* Referral Attribution Banner */}
+        {pendingRef && (
+          <div
+            data-testid="referral-attribution-banner"
+            className="rounded-2xl border border-primary/30 bg-primary/10 px-4 py-3 text-center text-xs text-foreground"
+          >
+            {tr(lang, {
+              en: `You were invited with referral code ${pendingRef}. Complete sign-up to connect your referral.`,
+              ar: `تمت دعوتك برمز الإحالة ${pendingRef}. أكمل إنشاء الحساب لربط إحالتك.`,
+              om: `Koodii afeerraa ${pendingRef} tiin afeermamteerta. Galmee xumuri.`,
+              am: `በግብዣ ኮድ ${pendingRef} ተጋብዘዋል። ምዝገባውን ያጠናቅቁ።`,
+            })}
+          </div>
+        )}
 
         {/* Form Section */}
         <form onSubmit={handleSubmit} className="space-y-4 card-elevated p-6 sm:p-8">

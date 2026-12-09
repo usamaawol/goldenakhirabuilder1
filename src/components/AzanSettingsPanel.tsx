@@ -17,69 +17,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import {
+  isAndroidTwaEnvironment,
+  buildAndroidAzanSettingsUrl,
+} from '@/lib/androidBridge';
 import { cn } from '@/lib/utils';
 
+export { isAndroidTwaEnvironment, buildAndroidAzanSettingsUrl };
+
 const PRAYER_IDS: PrayerId[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
-
-export function isAndroidTwaEnvironment(): boolean {
-  if (typeof window === 'undefined') return false;
-  const referrer = typeof document !== 'undefined' ? document.referrer : '';
-  if (referrer.startsWith('android-app://')) return true;
-  try {
-    if (sessionStorage.getItem('golden-akhira-twa-session') === '1') return true;
-  } catch {
-    // Ignore storage restrictions
-  }
-  const isStandalone =
-    Boolean(window.matchMedia?.('(display-mode: standalone)')?.matches) ||
-    Boolean(window.matchMedia?.('(display-mode: fullscreen)')?.matches);
-  return isStandalone && /Android/i.test(navigator.userAgent || '');
-}
-
-export function buildAndroidAzanSettingsUrl(
-  enabled: boolean,
-  prayers: Record<PrayerId, boolean>,
-  volume: number,
-): string {
-  let lat = 21.4225;
-  let lng = 39.8262;
-  let method = 'MuslimWorldLeague';
-  let madhab = 'Shafi';
-
-  try {
-    const locRaw = localStorage.getItem('last-location');
-    const loc = locRaw ? JSON.parse(locRaw) : null;
-    if (typeof loc?.lat === 'number') lat = loc.lat;
-    if (typeof loc?.lng === 'number') lng = loc.lng;
-  } catch {
-    // Use default coordinates
-  }
-
-  try {
-    const psRaw = localStorage.getItem('prayer-settings');
-    const ps = psRaw ? JSON.parse(psRaw) : null;
-    if (typeof ps?.method === 'string' && ps.method) method = ps.method;
-    if (typeof ps?.madhab === 'string' && ps.madhab) madhab = ps.madhab;
-  } catch {
-    // Use default calculation settings
-  }
-
-  let mask = 0;
-  PRAYER_IDS.forEach((id, idx) => {
-    if (prayers[id]) mask |= 1 << idx;
-  });
-
-  const params = new URLSearchParams({
-    lat: String(lat),
-    lng: String(lng),
-    method,
-    madhab,
-    enabled: enabled ? '1' : '0',
-    prayers: String(mask),
-    volume: String(volume),
-  });
-  return `goldenakhira://azan-sync?${params.toString()}`;
-}
 
 export default function AzanSettingsPanel() {
   const { t, lang, dir } = useLang();

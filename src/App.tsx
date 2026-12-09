@@ -6,6 +6,12 @@ import { BrowserRouter, Outlet, Route, Routes, useLocation } from "react-router-
 import { AuthProvider } from "@/contexts/AuthContext";
 import { useAuth } from "@/contexts/authContext";
 import { syncPendingSasActivityAndScore } from "@/lib/sasService";
+import {
+  consumeReferralRewardDelta,
+  REFERRAL_REWARD_SAS,
+  savePendingReferralCode,
+} from "@/lib/referralService";
+import { toast } from "sonner";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import { NotificationProvider } from "@/contexts/NotificationContext";
 import { AzanProvider } from "@/contexts/AzanContext";
@@ -72,12 +78,23 @@ function OfflineSasSyncRunner() {
   const { user, userData } = useAuth();
   useEffect(() => {
     if (!user?.uid) return;
-    const runSync = () => {
+    const runSync = async () => {
       if (typeof navigator === "undefined" || navigator.onLine) {
-        void syncPendingSasActivityAndScore(user.uid, userData?.referralCode);
+        const summary = await syncPendingSasActivityAndScore(user.uid, userData?.referralCode);
+        if (summary) {
+          const delta = consumeReferralRewardDelta(user.uid, summary.invitedCount);
+          if (delta > 0) {
+            const points = delta * REFERRAL_REWARD_SAS;
+            toast.success(
+              delta === 1
+                ? `🎉 You earned +${points} SAS! A friend joined Golden Ahkira with your referral link.`
+                : `🎉 You earned +${points} SAS! ${delta} friends joined Golden Ahkira with your referral link.`,
+            );
+          }
+        }
       }
     };
-    runSync();
+    void runSync();
     window.addEventListener("online", runSync);
     return () => window.removeEventListener("online", runSync);
   }, [user?.uid, userData?.referralCode]);
@@ -89,13 +106,9 @@ function AppRoutes() {
   const isAdminRoute = pathname.toLowerCase() === "/admin" || pathname.toLowerCase().startsWith("/admin/");
 
   useEffect(() => {
-    const refCode = new URLSearchParams(search).get("ref")?.trim().toUpperCase();
-    if (refCode) {
-      try {
-        localStorage.setItem("golden-akhira-pending-ref", refCode);
-      } catch {
-        // Ignore storage restrictions
-      }
+    const rawRef = new URLSearchParams(search).get("ref");
+    if (rawRef) {
+      savePendingReferralCode(rawRef);
     }
   }, [search]);
 

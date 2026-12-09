@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import {
-  User, LogOut, Share2, Check, Globe, ChevronRight, Edit2, X,
+  User, LogOut, Share2, Copy, Check, Globe, ChevronRight, Edit2, X,
   Bell, ShieldCheck, Moon, Sun, Info, Trash2,
 } from "lucide-react";
 import { useAuth } from "@/contexts/authContext";
@@ -24,6 +24,7 @@ export default function ProfilePage() {
     summary, rankInfo, loading: sasLoading, error: sasError, reload: reloadSas,
   } = useDerivedSas(user?.uid, userData?.referralCode);
   const [copied, setCopied] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
   const [newName, setNewName] = useState("");
   const navigate = useNavigate();
@@ -39,9 +40,28 @@ export default function ProfilePage() {
       return;
     }
     const link = `${window.location.origin}?ref=${userData.referralCode}`;
-    navigator.clipboard.writeText(link);
+    navigator.clipboard?.writeText(link);
     setCopied(true);
+    toast.success(tr(lang, {
+      en: "Referral link copied!",
+      ar: "تم نسخ رابط الإحالة!",
+      om: "Liinkii afeerraa waraabameera!",
+      am: "የግብዣ አገናኙ ተቀድቷል!",
+    }));
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleCopyCode = () => {
+    if (!user || !userData?.referralCode) return;
+    navigator.clipboard?.writeText(userData.referralCode);
+    setCopiedCode(true);
+    toast.success(tr(lang, {
+      en: "Referral code copied!",
+      ar: "تم نسخ رمز الإحالة!",
+      om: "Koodiin afeerraa waraabameera!",
+      am: "የግብዣ ኮዱ ተቀድቷል!",
+    }));
+    setTimeout(() => setCopiedCode(false), 2000);
   };
 
   const handleShare = () => {
@@ -246,20 +266,75 @@ export default function ProfilePage() {
           <p className="text-xs text-muted-foreground text-center mb-1">{t.shareInviteLink}</p>
           <p className="text-xs text-primary text-center mb-3">🎁 {t.sasForFriend}</p>
 
-          <div className="bg-secondary/50 rounded-xl p-3 mb-3">
-            <p className="text-[10px] text-muted-foreground mb-1">{t.yourInviteLink}</p>
-            <p className="text-xs text-foreground font-mono break-all">
-              {window.location.origin}?ref={userData?.referralCode || "------"}
-            </p>
+          <div className="bg-secondary/50 rounded-xl p-3 mb-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-[10px] text-muted-foreground">{t.referralCode}</p>
+                <p className="text-sm font-bold text-foreground font-mono tracking-wider" data-testid="user-referral-code">
+                  {userData?.referralCode || "------"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleCopyCode}
+                data-testid="copy-referral-code-btn"
+                className="px-3 py-1.5 rounded-lg bg-background border border-border text-xs font-medium text-foreground hover:bg-secondary transition-colors flex items-center gap-1.5"
+              >
+                {copiedCode ? <Check size={14} className="text-primary" /> : <Copy size={14} />}
+                {copiedCode ? tr(lang, { en: "Copied", ar: "تم النسخ", om: "Waraabame", am: "ተቀድቷል" }) : tr(lang, { en: "Copy Code", ar: "نسخ الرمز", om: "Koodii Waraabi", am: "ኮድ ቅዳ" })}
+              </button>
+            </div>
+            <div className="border-t border-border/60 pt-2">
+              <p className="text-[10px] text-muted-foreground mb-1">{t.yourInviteLink}</p>
+              <p className="text-xs text-foreground font-mono break-all" data-testid="user-referral-link">
+                {window.location.origin}?ref={userData?.referralCode || "------"}
+              </p>
+            </div>
+            <div className="border-t border-border/60 pt-2 flex items-center justify-between text-xs">
+              <span className="text-muted-foreground">
+                {tr(lang, {
+                  en: "Friends referred",
+                  ar: "الأصدقاء المدعوون",
+                  om: "Hiriyoota afeerman",
+                  am: "የተጋበዙ ጓደኞች",
+                })}: <strong className="text-foreground">{summary?.invitedCount ?? 0}</strong>
+              </span>
+              <span className="font-semibold text-primary">
+                +{(summary?.invitedCount ?? 0) * 100} SAS
+              </span>
+            </div>
+            {userData?.referredBy && (
+              <p className="text-[11px] text-primary font-medium pt-1" data-testid="joined-via-referral-badge">
+                {tr(lang, {
+                  en: `Joined via referral code: ${userData.referredBy}`,
+                  ar: `انضممت عبر رمز الإحالة: ${userData.referredBy}`,
+                  om: `Koodii afeerraa ${userData.referredBy} tiin makamteerta`,
+                  am: `በግብዣ ኮድ ${userData.referredBy} ተቀላቅለዋል`,
+                })}
+              </p>
+            )}
           </div>
 
-          <button
-            onClick={handleShare}
-            className="w-full py-3 rounded-xl gold-gradient-bg text-primary-foreground font-semibold text-sm active:scale-[0.98] transition-transform flex items-center justify-center gap-2"
-          >
-            {copied ? <Check size={16} /> : <Share2 size={16} />}
-            {copied ? tr(lang, { en: "Copied!", ar: "تم النسخ!", om: "Waraabameera!", am: "ተቀድቷል!" }) : t.shareInviteLink}
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={handleCopyReferral}
+              data-testid="copy-referral-link-btn"
+              className="flex-1 py-3 rounded-xl bg-secondary text-foreground font-semibold text-sm active:scale-[0.98] transition-transform flex items-center justify-center gap-2 border border-border"
+            >
+              {copied ? <Check size={16} className="text-primary" /> : <Copy size={16} />}
+              {copied ? tr(lang, { en: "Copied!", ar: "تم النسخ!", om: "Waraabameera!", am: "ተቀድቷል!" }) : tr(lang, { en: "Copy Link", ar: "نسخ الرابط", om: "Liinkii Waraabi", am: "አገናኝ ቅዳ" })}
+            </button>
+            <button
+              type="button"
+              onClick={handleShare}
+              data-testid="share-referral-link-btn"
+              className="flex-1 py-3 rounded-xl gold-gradient-bg text-primary-foreground font-semibold text-sm active:scale-[0.98] transition-transform flex items-center justify-center gap-2"
+            >
+              <Share2 size={16} />
+              {t.shareInviteLink}
+            </button>
+          </div>
         </div>
 
         {/* Settings */}

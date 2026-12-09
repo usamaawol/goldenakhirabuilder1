@@ -13,8 +13,15 @@ import {
 import { auth, googleProvider, db } from "@/lib/firebase";
 import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
 import { AuthContext, type UserData } from "@/contexts/authContext";
+import {
+  claimReferralInTransaction,
+  clearPendingReferralCode,
+  generateReferralCode,
+  getPendingReferralCode,
+  resolveReferrerByCode,
+} from "@/lib/referralService";
+import { toast } from "sonner";
 
-const PENDING_REF_KEY = "golden-akhira-pending-ref";
 const GOOGLE_REDIRECT_PENDING_KEY = "golden-akhira-google-redirect-pending";
 const TWA_SESSION_KEY = "golden-akhira-twa-session";
 
@@ -67,22 +74,6 @@ export function mapGoogleAuthError(error: unknown): { message: string; cancelled
     return { message: error.message, cancelled: false };
   }
   return { message: "Google sign-in failed. Please try again.", cancelled: false };
-}
-
-function generateReferralCode(): string {
-  return Math.random().toString(36).substring(2, 8).toUpperCase();
-}
-
-function consumePendingReferral(ownCode: string): string | null {
-  try {
-    const raw = localStorage.getItem(PENDING_REF_KEY);
-    localStorage.removeItem(PENDING_REF_KEY);
-    const cleaned = raw?.trim().toUpperCase();
-    if (!cleaned || cleaned === ownCode) return null;
-    return cleaned;
-  } catch {
-    return null;
-  }
 }
 
 const USER_CACHE_PREFIX = "golden-akhira-user:";
@@ -187,8 +178,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             const data = snap.data() as UserData;
             setUserData(data);
             writeCachedUser(firebaseUser.uid, data);
+            // Existing users who simply sign in must never consume or earn referral attribution
+            clearPendingReferralCode();
           } else {
             const ownCode = generateReferralCode();
+            const pendingCode = getPendingReferralCode();
+            let resolvedReferrer: { uid: string; referralCode: string } | null = null;
+            if (pendingCode && pendingCode !== ownCode) {
+              try {
+                resolvedReferrer = await resolveReferrerByCode(pendingCode, firebaseUser.uid);
+              } catch (refErr) {
+                console.warn("Referrer lookup failed:", refErr);
+              }
+            }
+
             const newUser: UserData = {
               name: firebaseUser.displayName || "User",
               email: firebaseUser.email || "",
@@ -196,13 +199,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               totalPoints: 0,
               role: "user",
               referralCode: ownCode,
-              referredBy: consumePendingReferral(ownCode),
+              referredBy: resolvedReferrer?.referralCode ?? null,
               lastActiveDate: new Date().toISOString().split("T")[0],
               photoURL: firebaseUser.photoURL,
             };
             await setDoc(userRef, { ...newUser, createdAt: serverTimestamp() });
             setUserData(newUser);
             writeCachedUser(firebaseUser.uid, newUser);
+            clearPendingReferralCode();
+
+            if (resolvedReferrer) {
+              try {
+                const claim = await claimReferralInTransaction({
+                  newUserId: firebaseUser.uid,
+                  referrerUserId: resolvedReferrer.uid,
+                  referralCode: resolvedReferrer.referralCode,
+                });
+                if (claim.awarded) {
+                  toast.success(
+                    `Welcome to Golden Ahkira! You joined via referral code ${resolvedReferrer.referralCode}.`,
+                  );
+                }
+              } catch (claimErr) {
+                console.warn("Referral claim failed:", claimErr);
+              }
+            }
           }
         } catch (err) {
           syncedProfileUidRef.current = null;
