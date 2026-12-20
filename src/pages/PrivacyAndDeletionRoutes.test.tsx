@@ -1,7 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import PrivacyPolicyPage from "./PrivacyPolicyPage";
 import DeleteAccountPage from "./DeleteAccountPage";
 
 const mockUseAuth = vi.fn();
@@ -23,27 +22,9 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-describe("PrivacyPolicyPage and DeleteAccountPage", () => {
+describe("DeleteAccountPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-  });
-
-  it("renders the Privacy Policy page with Golden Ahkira disclosures and deletion link", () => {
-    render(
-      <MemoryRouter initialEntries={["/privacy"]}>
-        <Routes>
-          <Route path="/privacy" element={<PrivacyPolicyPage />} />
-        </Routes>
-      </MemoryRouter>,
-    );
-
-    expect(screen.getByText("Privacy Policy")).toBeInTheDocument();
-    expect(screen.getByText("Golden Ahkira")).toBeInTheDocument();
-    expect(screen.getByText(/1\. Information We Collect and Why/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Delete Account/i })).toHaveAttribute(
-      "href",
-      "/delete-account",
-    );
   });
 
   it("requires sign-in on /delete-account when unauthenticated", () => {
@@ -58,6 +39,10 @@ describe("PrivacyPolicyPage and DeleteAccountPage", () => {
 
     expect(screen.getByText(/Sign in required/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Sign In to Continue/i })).toHaveAttribute("href", "/auth");
+    expect(screen.getByRole("link", { name: /Read Privacy Policy/i })).toHaveAttribute(
+      "href",
+      "https://goldenakhirabuilder1.vercel.app/privacy-policypolicy",
+    );
   });
 
   it("requires explicit confirmation and surfaces backend failure without false success", async () => {

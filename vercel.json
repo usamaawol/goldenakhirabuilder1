@@ -1,11 +1,24 @@
 {
-  "rewrites": [
+  "redirects": [
     {
       "source": "/privacy-policy",
-      "destination": "/privacy-policy.html"
+      "destination": "/privacy-policypolicy",
+      "permanent": true
     },
     {
       "source": "/privacy",
+      "destination": "/privacy-policypolicy",
+      "permanent": true
+    },
+    {
+      "source": "/privacy-policy.html",
+      "destination": "/privacy-policypolicy",
+      "permanent": true
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/privacy-policypolicy",
       "destination": "/privacy-policy.html"
     },
     {
@@ -13,7 +26,7 @@
       "destination": "https://faithapp-e701c.firebaseapp.com/__/auth/$1"
     },
     {
-      "source": "/((?!privacy-policy\\.html|privacy-policy|privacy|api/|__/auth/|assets/|audio/|\\.well-known/|sw\\.js$|manifest\\.json$|quran-text\\.json$|favicon\\.ico$|favicon\\.svg$|icon-.*\\.png$|apple-touch-icon\\.png$|logo\\.jpg$|robots\\.txt$|placeholder\\.svg$).*)",
+      "source": "/((?!privacy-policypolicy|privacy-policy\\.html|api/|__/auth/|assets/|audio/|\\.well-known/|sw\\.js$|manifest\\.json$|quran-text\\.json$|favicon\\.ico$|favicon\\.svg$|icon-.*\\.png$|apple-touch-icon\\.png$|logo\\.jpg$|robots\\.txt$|placeholder\\.svg$).*)",
       "destination": "/index.html"
     }
   ],
