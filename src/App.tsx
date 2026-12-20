@@ -146,8 +146,8 @@ function AppRoutes() {
             <Route path="/search" element={<SearchPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/feedback" element={<FeedbackPage />} />
-            <Route path="/privacy" element={<PublicPrivacyPolicyPage />} />
             <Route path="/privacy-policy" element={<PublicPrivacyPolicyPage />} />
+            <Route path="/privacy" element={<PublicPrivacyPolicyPage />} />
             <Route path="/delete-account" element={<DeleteAccountPage />} />
             <Route path="/education" element={<EducationPage />} />
             <Route path="/education/:contentId" element={<EducationDetailPage />} />
