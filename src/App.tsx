@@ -57,7 +57,6 @@ const AdminModerationPage = lazy(() => import("./pages/admin/AdminModerationPage
 const AdminAnnouncementsPage = lazy(() => import("./pages/admin/AdminAnnouncementsPage"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const SearchPage = lazy(() => import("./pages/SearchPage"));
-const PrivacyPolicyPage = lazy(() => import("./pages/PrivacyPolicyPage"));
 const DeleteAccountPage = lazy(() => import("./pages/DeleteAccountPage"));
 
 const queryClient = new QueryClient();
@@ -145,7 +144,6 @@ function AppRoutes() {
             <Route path="/search" element={<SearchPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/feedback" element={<FeedbackPage />} />
-            <Route path="/privacy" element={<PrivacyPolicyPage />} />
             <Route path="/delete-account" element={<DeleteAccountPage />} />
             <Route path="/education" element={<EducationPage />} />
             <Route path="/education/:contentId" element={<EducationDetailPage />} />

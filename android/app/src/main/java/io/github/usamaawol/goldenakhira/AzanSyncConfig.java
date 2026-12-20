@@ -4,6 +4,7 @@ import java.util.Objects;
 
 final class AzanSyncConfig {
     final boolean enabled;
+    final boolean prayerNotificationsEnabled;
     final double latitude;
     final double longitude;
     final String method;
@@ -16,6 +17,7 @@ final class AzanSyncConfig {
 
     AzanSyncConfig(
             boolean enabled,
+            boolean prayerNotificationsEnabled,
             double latitude,
             double longitude,
             String method,
@@ -26,6 +28,7 @@ final class AzanSyncConfig {
             int reminderPrayersMask,
             int reminderOffsetMinutes) {
         this.enabled = enabled;
+        this.prayerNotificationsEnabled = prayerNotificationsEnabled;
         this.latitude = latitude;
         this.longitude = longitude;
         this.method = method;
@@ -40,6 +43,7 @@ final class AzanSyncConfig {
     boolean matches(AzanSyncConfig other) {
         return other != null
                 && enabled == other.enabled
+                && prayerNotificationsEnabled == other.prayerNotificationsEnabled
                 && Double.compare(latitude, other.latitude) == 0
                 && Double.compare(longitude, other.longitude) == 0
                 && Objects.equals(method, other.method)
@@ -53,7 +57,9 @@ final class AzanSyncConfig {
 
     boolean shouldRescheduleAzanComparedTo(AzanSyncConfig previous) {
         return enabled != previous.enabled
-                || (enabled && (calculationChanged(previous) || prayersMask != previous.prayersMask));
+                || prayerNotificationsEnabled != previous.prayerNotificationsEnabled
+                || ((enabled || prayerNotificationsEnabled)
+                && (calculationChanged(previous) || prayersMask != previous.prayersMask));
     }
 
     boolean shouldRescheduleRemindersComparedTo(AzanSyncConfig previous) {

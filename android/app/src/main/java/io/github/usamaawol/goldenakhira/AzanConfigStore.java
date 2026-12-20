@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 public final class AzanConfigStore {
     private static final String PREFS_NAME = "golden_akhira_azan";
     private static final String KEY_ENABLED = "enabled";
+    private static final String KEY_PRAYER_NOTIFICATIONS_ENABLED = "prayer_notifications_enabled";
     private static final String KEY_LAT = "lat";
     private static final String KEY_LNG = "lng";
     private static final String KEY_METHOD = "method";
@@ -37,6 +38,10 @@ public final class AzanConfigStore {
 
     public static void setEnabled(Context context, boolean enabled) {
         prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply();
+    }
+
+    public static boolean arePrayerNotificationsEnabled(Context context) {
+        return prefs(context).getBoolean(KEY_PRAYER_NOTIFICATIONS_ENABLED, false);
     }
 
     public static double getLat(Context context) {
@@ -140,10 +145,33 @@ public final class AzanConfigStore {
             String madhab,
             int prayersMask,
             float volume) {
+        saveConfig(
+                context,
+                enabled,
+                lat,
+                lng,
+                method,
+                madhab,
+                prayersMask,
+                volume,
+                arePrayerNotificationsEnabled(context));
+    }
+
+    public static void saveConfig(
+            Context context,
+            boolean enabled,
+            double lat,
+            double lng,
+            String method,
+            String madhab,
+            int prayersMask,
+            float volume,
+            boolean prayerNotificationsEnabled) {
         float clampedVol = Math.max(0.0f, Math.min(1.0f, volume));
         prefs(context)
                 .edit()
                 .putBoolean(KEY_ENABLED, enabled)
+                .putBoolean(KEY_PRAYER_NOTIFICATIONS_ENABLED, prayerNotificationsEnabled)
                 .putLong(KEY_LAT, Double.doubleToRawLongBits(lat))
                 .putLong(KEY_LNG, Double.doubleToRawLongBits(lng))
                 .putString(KEY_METHOD, method != null && !method.isEmpty() ? method : "MuslimWorldLeague")

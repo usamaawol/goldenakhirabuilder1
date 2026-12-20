@@ -12,6 +12,7 @@ const NATIVE_MESSAGE_TYPE = 'golden-akhira/azan-settings';
 
 export type AndroidAzanSettings = {
   enabled: boolean;
+  notificationsEnabled: boolean;
   prayersMask: number;
   volume: number;
   location: { lat: number; lng: number };
@@ -125,6 +126,7 @@ export function buildAndroidAzanSettingsPayload(
   volume: number,
   reminderOverride?: PrayerReminderSettings,
   locationOverride?: { lat: number; lng: number },
+  notificationsEnabledOverride?: boolean,
 ): AndroidSyncMessage {
   const location = locationOverride ?? readStoredLocation();
   if (
@@ -150,8 +152,21 @@ export function buildAndroidAzanSettingsPayload(
   }
 
   const reminder = reminderOverride ?? readStoredReminderSettings();
+  let notificationsEnabled = DEFAULT_AZAN_SETTINGS.notificationsEnabled;
+  try {
+    const raw = localStorage.getItem(AZAN_SETTINGS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (typeof parsed?.notificationsEnabled === 'boolean') {
+        notificationsEnabled = parsed.notificationsEnabled;
+      }
+    }
+  } catch {
+    // Keep the default notification preference
+  }
   const settings: AndroidAzanSettings = {
     enabled,
+    notificationsEnabled: notificationsEnabledOverride ?? notificationsEnabled,
     prayersMask: encodePrayersMask(prayers),
     volume,
     location: { lat: location.lat, lng: location.lng },
@@ -172,6 +187,7 @@ function readAzanSettings(overrides?: {
   volume?: number;
   reminder?: PrayerReminderSettings;
   location?: { lat: number; lng: number };
+  notificationsEnabled?: boolean;
 }): AndroidSyncMessage {
   let azanEnabled = DEFAULT_AZAN_SETTINGS.azanEnabled;
   let azanPrayers = DEFAULT_AZAN_SETTINGS.prayers;
@@ -197,6 +213,7 @@ function readAzanSettings(overrides?: {
     overrides?.volume ?? azanVolume,
     overrides?.reminder,
     overrides?.location,
+    overrides?.notificationsEnabled,
   );
 }
 
@@ -257,6 +274,7 @@ export function syncAndroidAzanAndReminders(overrides?: {
   volume?: number;
   reminder?: PrayerReminderSettings;
   location?: { lat: number; lng: number };
+  notificationsEnabled?: boolean;
 }): AndroidSyncResult {
   if (!isAndroidTwaEnvironment()) return 'not-twa';
 

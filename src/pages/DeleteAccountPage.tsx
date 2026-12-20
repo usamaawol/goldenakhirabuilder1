@@ -107,7 +107,11 @@ export default function DeleteAccountPage() {
                   <Link to="/auth">Sign In to Continue</Link>
                 </Button>
                 <Button asChild variant="outline" className="rounded-xl">
-                  <Link to="/privacy">Read Privacy Policy</Link>
+                  <a
+                    href="https://goldenakhirabuilder1.vercel.app/privacy-policypolicy"
+                  >
+                    Read Privacy Policy
+                  </a>
                 </Button>
               </div>
             </div>
@@ -170,9 +174,12 @@ export default function DeleteAccountPage() {
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                <Link to="/privacy" className="text-xs text-primary hover:underline">
+                <a
+                  href="https://goldenakhirabuilder1.vercel.app/privacy-policypolicy"
+                  className="text-xs text-primary hover:underline"
+                >
                   Privacy Policy
-                </Link>
+                </a>
                 <Button
                   type="submit"
                   variant="destructive"

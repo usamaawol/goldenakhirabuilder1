@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import type { PrayerTimes } from 'adhan';
 import { calculatePrayerTimes, PrayerTimeSettings, DEFAULT_SETTINGS, PRAYER_NAMES } from '@/lib/prayerService';
 import { prayerNotificationService, PrayerReminderSettings, DEFAULT_REMINDER_SETTINGS } from '@/lib/prayerNotificationService';
-import { syncAndroidAzanAndReminders } from '@/lib/androidBridge';
+import { isAndroidTwaEnvironment, syncAndroidAzanAndReminders } from '@/lib/androidBridge';
 import { useLang } from '@/contexts/langContext';
 import { DateTime } from 'luxon';
 
@@ -80,7 +80,7 @@ export function usePrayerTimes(options: { autoFetchLocation?: boolean } = {}) {
     const permission = await prayerNotificationService.requestPermission();
     if (permission === 'granted') {
       // Re-trigger scheduling
-      if (prayerTimes && reminderSettings.enabled) {
+      if (!isAndroidTwaEnvironment() && prayerTimes && reminderSettings.enabled) {
         prayerNotificationService.scheduleReminders(prayerTimes, reminderSettings, lang === "ar" ? "ar" : "en");
       }
     }
@@ -256,8 +256,10 @@ export function usePrayerTimes(options: { autoFetchLocation?: boolean } = {}) {
   }, [prayerTimes, location, settings]);
 
   useEffect(() => {
-    if (prayerTimes) {
+    if (!isAndroidTwaEnvironment() && prayerTimes) {
       prayerNotificationService.scheduleReminders(prayerTimes, reminderSettings, lang === "ar" ? "ar" : "en");
+    } else {
+      prayerNotificationService.clearAllReminders();
     }
     return () => prayerNotificationService.clearAllReminders();
   }, [prayerTimes, reminderSettings, lang]);

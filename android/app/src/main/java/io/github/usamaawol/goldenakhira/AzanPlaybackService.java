@@ -5,6 +5,8 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
@@ -12,6 +14,8 @@ import android.media.AudioAttributes;
 import android.media.MediaPlayer;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.PowerManager;
+import android.util.Log;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
@@ -22,8 +26,28 @@ public class AzanPlaybackService extends Service {
     public static final String EXTRA_PRAYER_LABEL = "prayer_label";
     private static final String CHANNEL_ID = "golden_akhira_azan_channel";
     private static final int NOTIFICATION_ID = 9001;
+    private static final String TAG = "AzanPlaybackService";
 
     private MediaPlayer mediaPlayer;
+    private AudioManager audioManager;
+    private AudioFocusRequest audioFocusRequest;
+    private boolean resumeAfterFocusGain;
+
+    private final AudioManager.OnAudioFocusChangeListener audioFocusChangeListener = focusChange -> {
+        if (mediaPlayer == null) return;
+        if (focusChange == AudioManager.AUDIOFOCUS_GAIN && resumeAfterFocusGain) {
+            resumeAfterFocusGain = false;
+            mediaPlayer.start();
+        } else if (focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
+                || focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
+            if (mediaPlayer.isPlaying()) {
+                mediaPlayer.pause();
+                resumeAfterFocusGain = true;
+            }
+        } else if (focusChange == AudioManager.AUDIOFOCUS_LOSS) {
+            stopPlaybackAndService();
+        }
+    };
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -45,35 +69,64 @@ public class AzanPlaybackService extends Service {
             startForeground(NOTIFICATION_ID, notification);
         }
 
+        if (!requestAudioFocus()) {
+            Log.e(TAG, "Audio focus was denied; Azan playback cannot start.");
+            stopPlaybackAndService();
+            return START_NOT_STICKY;
+        }
         startAzanPlayback();
         return START_NOT_STICKY;
+    }
+
+    private boolean requestAudioFocus() {
+        audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (audioManager == null) return false;
+
+        AudioAttributes attributes = new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(attributes)
+                    .setOnAudioFocusChangeListener(audioFocusChangeListener)
+                    .setWillPauseWhenDucked(true)
+                    .build();
+            return audioManager.requestAudioFocus(audioFocusRequest)
+                    == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+        }
+        return audioManager.requestAudioFocus(
+                audioFocusChangeListener,
+                AudioManager.STREAM_ALARM,
+                AudioManager.AUDIOFOCUS_GAIN) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
     }
 
     private void startAzanPlayback() {
         stopMediaPlayer();
         try {
-            MediaPlayer mp = MediaPlayer.create(this, R.raw.makkah_azan);
+            AudioAttributes attributes = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build();
+            MediaPlayer mp = MediaPlayer.create(this, R.raw.makkah_azan, attributes, 0);
             if (mp == null) {
+                Log.e(TAG, "The bundled Azan audio resource could not be opened.");
                 stopPlaybackAndService();
                 return;
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                mp.setAudioAttributes(
-                        new AudioAttributes.Builder()
-                                .setUsage(AudioAttributes.USAGE_ALARM)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                                .build());
-            }
+            mp.setWakeMode(getApplicationContext(), PowerManager.PARTIAL_WAKE_LOCK);
             float vol = AzanConfigStore.getVolume(this);
             mp.setVolume(vol, vol);
             mp.setOnCompletionListener(player -> stopPlaybackAndService());
             mp.setOnErrorListener((player, what, extra) -> {
+                Log.e(TAG, "Azan MediaPlayer error: what=" + what + ", extra=" + extra);
                 stopPlaybackAndService();
                 return true;
             });
             mediaPlayer = mp;
             mp.start();
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
+            Log.e(TAG, "Unable to start the bundled Azan audio.", e);
             stopPlaybackAndService();
         }
     }
@@ -93,12 +146,25 @@ public class AzanPlaybackService extends Service {
 
     private void stopPlaybackAndService() {
         stopMediaPlayer();
+        resumeAfterFocusGain = false;
+        abandonAudioFocus();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE);
         } else {
             stopForeground(true);
         }
         stopSelf();
+    }
+
+    private void abandonAudioFocus() {
+        if (audioManager == null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && audioFocusRequest != null) {
+            audioManager.abandonAudioFocusRequest(audioFocusRequest);
+            audioFocusRequest = null;
+        } else {
+            audioManager.abandonAudioFocus(audioFocusChangeListener);
+        }
+        audioManager = null;
     }
 
     private void ensureNotificationChannel() {
@@ -152,6 +218,7 @@ public class AzanPlaybackService extends Service {
     @Override
     public void onDestroy() {
         stopMediaPlayer();
+        abandonAudioFocus();
         super.onDestroy();
     }
 

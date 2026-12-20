@@ -70,6 +70,7 @@ export default function AzanPlayerBanner() {
             onValueCommit={([v]) =>
               syncAndroidAzanAndReminders({
                 enabled: settings.azanEnabled,
+                notificationsEnabled: settings.notificationsEnabled,
                 prayers: settings.prayers,
                 volume: (v ?? 85) / 100,
               })

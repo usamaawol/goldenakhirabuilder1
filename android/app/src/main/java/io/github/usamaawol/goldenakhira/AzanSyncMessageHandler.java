@@ -57,6 +57,10 @@ final class AzanSyncMessageHandler {
 
             AzanSyncConfig incoming = new AzanSyncConfig(
                     requireBoolean(settings, "enabled"),
+                    optionalBoolean(
+                            settings,
+                            "notificationsEnabled",
+                            AzanConfigStore.arePrayerNotificationsEnabled(context)),
                     latitude,
                     longitude,
                     method,
@@ -79,7 +83,8 @@ final class AzanSyncMessageHandler {
                     incoming.method,
                     incoming.madhab,
                     incoming.prayersMask,
-                    incoming.volume);
+                    incoming.volume,
+                    incoming.prayerNotificationsEnabled);
             AzanConfigStore.saveReminderConfig(
                     context,
                     incoming.remindersEnabled,
@@ -87,7 +92,7 @@ final class AzanSyncMessageHandler {
                     incoming.reminderOffsetMinutes);
 
             if (rescheduleAzan) {
-                if (incoming.enabled) {
+                if (incoming.enabled || incoming.prayerNotificationsEnabled) {
                     AzanScheduler.scheduleAzan(context);
                 } else {
                     AzanScheduler.cancelAll(context);
@@ -104,6 +109,7 @@ final class AzanSyncMessageHandler {
     private static AzanSyncConfig readCurrentConfig(Context context) {
         return new AzanSyncConfig(
                 AzanConfigStore.isEnabled(context),
+                AzanConfigStore.arePrayerNotificationsEnabled(context),
                 AzanConfigStore.getLat(context),
                 AzanConfigStore.getLng(context),
                 AzanConfigStore.getMethod(context),
@@ -137,6 +143,13 @@ final class AzanSyncMessageHandler {
             throw new IllegalArgumentException("Expected boolean for " + key + ".");
         }
         return (Boolean) value;
+    }
+
+    private static boolean optionalBoolean(JSONObject object, String key, boolean fallback)
+            throws JSONException {
+        return object.has(key) && !object.isNull(key)
+                ? requireBoolean(object, key)
+                : fallback;
     }
 
     private static double requireNumber(JSONObject object, String key) throws JSONException {

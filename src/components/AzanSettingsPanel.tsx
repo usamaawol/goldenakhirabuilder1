@@ -51,9 +51,14 @@ export default function AzanSettingsPanel() {
     }
   })();
 
-  const updateNativeAzanState = (enabled: boolean, prayers: Record<PrayerId, boolean>, volume: number) => {
+  const updateNativeAzanState = (
+    enabled: boolean,
+    prayers: Record<PrayerId, boolean>,
+    volume: number,
+    notificationsEnabled = settings.notificationsEnabled,
+  ) => {
     if (!isAndroidTwaEnvironment()) return;
-    const result = syncAndroidAzanAndReminders({ enabled, prayers, volume });
+    const result = syncAndroidAzanAndReminders({ enabled, prayers, volume, notificationsEnabled });
     if (result === 'missing-location') {
       toast.error(
         lang === 'ar'
@@ -180,6 +185,12 @@ export default function AzanSettingsPanel() {
           checked={settings.notificationsEnabled}
           onCheckedChange={async (checked) => {
             updateSettings((prev) => ({ ...prev, notificationsEnabled: checked }));
+            updateNativeAzanState(
+              settings.azanEnabled,
+              settings.prayers,
+              settings.volume,
+              checked,
+            );
             if (checked && permission === 'default') {
               await requestPermission();
             }

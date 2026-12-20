@@ -118,6 +118,7 @@ export class AzanController {
   private location: { lat: number; lng: number } | null = null;
   private prayerSettings: PrayerTimeSettings | null = null;
   private lang: 'en' | 'ar' = 'en';
+  private automaticSchedulingEnabled = true;
 
   private timers = new Map<string, number>();
   private midnightTimer: number | null = null;
@@ -191,6 +192,7 @@ export class AzanController {
     location: { lat: number; lng: number } | null;
     prayerSettings: PrayerTimeSettings;
     lang: 'en' | 'ar';
+    autoSchedule?: boolean;
   }): void {
     this.settings = {
       ...params.settings,
@@ -199,6 +201,7 @@ export class AzanController {
     this.location = params.location;
     this.prayerSettings = params.prayerSettings;
     this.lang = params.lang;
+    this.automaticSchedulingEnabled = params.autoSchedule ?? true;
 
     if (this.audio) {
       this.audio.volume = this.settings.volume;
@@ -268,6 +271,11 @@ export class AzanController {
 
   reschedule(): void {
     this.clearTimers();
+
+    if (!this.automaticSchedulingEnabled) {
+      this.setState({ nextScheduledPrayer: null });
+      return;
+    }
 
     if (!this.location || !this.prayerSettings) {
       this.setState({ nextScheduledPrayer: null });

@@ -3,12 +3,13 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import PrayerTimesDisplay from "@/components/PrayerTimesDisplay";
 
-const { mockSyncAndroidAzanAndReminders } = vi.hoisted(() => ({
+const { mockSyncAndroidAzanAndReminders, mockIsAndroidTwaEnvironment } = vi.hoisted(() => ({
   mockSyncAndroidAzanAndReminders: vi.fn(),
+  mockIsAndroidTwaEnvironment: vi.fn(() => false),
 }));
 
 vi.mock("@/lib/androidBridge", () => ({
-  isAndroidTwaEnvironment: () => false,
+  isAndroidTwaEnvironment: mockIsAndroidTwaEnvironment,
   syncAndroidAzanAndReminders: mockSyncAndroidAzanAndReminders,
 }));
 
@@ -63,6 +64,7 @@ describe("usePrayerTimes GPS fallback & clean Home PrayerTimesDisplay", () => {
     localStorage.clear();
     sessionStorage.clear();
     mockSyncAndroidAzanAndReminders.mockClear();
+    mockIsAndroidTwaEnvironment.mockReturnValue(false);
   });
 
   afterEach(() => {
@@ -256,5 +258,34 @@ describe("usePrayerTimes GPS fallback & clean Home PrayerTimesDisplay", () => {
     );
     expect(localStorage.getItem("last-location")).toBeNull();
     expect(openSpy).not.toHaveBeenCalled();
+  });
+
+  it("does not schedule browser prayer notifications in the Android TWA", async () => {
+    const { prayerNotificationService } = await import("@/lib/prayerNotificationService");
+    const scheduleSpy = vi.spyOn(prayerNotificationService, "scheduleReminders");
+    const clearSpy = vi.spyOn(prayerNotificationService, "clearAllReminders");
+    mockIsAndroidTwaEnvironment.mockReturnValue(true);
+    localStorage.setItem("last-location", JSON.stringify({ lat: 9.03, lng: 38.74 }));
+    localStorage.setItem(
+      "prayer-reminder-settings",
+      JSON.stringify({
+        enabled: true,
+        fajr: true,
+        dhuhr: true,
+        asr: true,
+        maghrib: true,
+        isha: true,
+        offsetMinutes: 0,
+      }),
+    );
+
+    render(
+      <MemoryRouter>
+        <PrayerTimesDisplay />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(clearSpy).toHaveBeenCalled());
+    expect(scheduleSpy).not.toHaveBeenCalled();
   });
 });
