@@ -1,6 +1,14 @@
 {
   "rewrites": [
     {
+      "source": "/privacy-policy",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/index.html"
+    },
+    {
       "source": "/__/auth/(.*)",
       "destination": "https://faithapp-e701c.firebaseapp.com/__/auth/$1"
     },
