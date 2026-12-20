@@ -251,18 +251,30 @@ function sendMessage(message: string): boolean {
 }
 
 function handleNativeMessage(event: MessageEvent): void {
-  if (
+  const isInvalidMessage =
     window.location.origin !== TRUSTED_WEB_ORIGIN ||
     event.origin !== TRUSTED_WEB_ORIGIN ||
     (event.data !== NATIVE_SYNC_REQUEST && event.data !== NATIVE_BROWSER_HANDOFF_REQUEST) ||
-    event.ports.length !== 1
-  ) {
-    return;
-  }
+    event.ports.length !== 1;
+  const nativeHandoffEnabledAfterValidation =
+    !isInvalidMessage && event.data === NATIVE_BROWSER_HANDOFF_REQUEST;
+  const safeData =
+    event.data === NATIVE_SYNC_REQUEST || event.data === NATIVE_BROWSER_HANDOFF_REQUEST
+      ? event.data
+      : '[unrecognized message data]';
+
+  console.info('[androidBridge] Received native message.', {
+    data: safeData,
+    origin: event.origin,
+    portCount: event.ports.length,
+    nativeBrowserHandoffEnabledAfterValidation: nativeHandoffEnabledAfterValidation,
+  });
+
+  if (isInvalidMessage) return;
 
   const previousPort = messagePort;
   messagePort = event.ports[0];
-  nativeBrowserHandoffSupported = event.data === NATIVE_BROWSER_HANDOFF_REQUEST;
+  nativeBrowserHandoffSupported = nativeHandoffEnabledAfterValidation;
   lastSentMessage = '';
   previousPort?.close();
   messagePort.start();
@@ -275,15 +287,32 @@ export function initializeAndroidSyncBridge(): void {
   if (typeof window === 'undefined' || listenerInstalled) return;
   window.addEventListener('message', handleNativeMessage);
   listenerInstalled = true;
+  console.info('[androidBridge] Installed native message listener.');
 }
 
 export function openPrivacyPolicyOutsideApp(): boolean {
-  if (isAndroidTwaEnvironment() && messagePort && nativeBrowserHandoffSupported) {
+  const inTwa = isAndroidTwaEnvironment();
+  const nativeChannelReady = messagePort !== null;
+  const nativeHandoffReady = inTwa && nativeChannelReady && nativeBrowserHandoffSupported;
+  console.info('[androidBridge] Privacy-policy handoff state.', {
+    nativeChannelReady,
+    nativeBrowserHandoffEnabled: nativeBrowserHandoffSupported,
+    nativeHandoffReady,
+  });
+
+  if (nativeHandoffReady) {
     const port = messagePort;
     try {
       port.postMessage(NATIVE_OPEN_PRIVACY_POLICY_MESSAGE);
+      console.info('[androidBridge] Native browser handoff postMessage result.', {
+        succeeded: true,
+      });
+      console.info('[androidBridge] Standalone-PWA fallback selected.', { selected: false });
       return true;
     } catch (error) {
+      console.info('[androidBridge] Native browser handoff postMessage result.', {
+        succeeded: false,
+      });
       if (!(error instanceof DOMException) || error.name !== 'InvalidStateError') {
         throw error;
       }
@@ -295,7 +324,13 @@ export function openPrivacyPolicyOutsideApp(): boolean {
     }
   }
 
-  if (!window.matchMedia('(display-mode: standalone)').matches) return false;
+  const standalonePwaFallbackSelected = window.matchMedia(
+    '(display-mode: standalone)',
+  ).matches;
+  console.info('[androidBridge] Standalone-PWA fallback selected.', {
+    selected: standalonePwaFallbackSelected,
+  });
+  if (!standalonePwaFallbackSelected) return false;
   const browserWindow = window.open(PRIVACY_POLICY_URL, '_blank');
   if (!browserWindow) return false;
   browserWindow.opener = null;

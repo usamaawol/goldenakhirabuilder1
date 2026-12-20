@@ -20,6 +20,26 @@ plugins {
     id 'com.android.application'
 }
 
+def signingPropertiesFile = new File(
+    System.getProperty('user.home'),
+    '.android/goldenakhira-signing.properties'
+)
+if (!signingPropertiesFile.isFile()) {
+    throw new GradleException('Android release signing properties file was not found in ~/.android.')
+}
+
+def signingProperties = new Properties()
+signingPropertiesFile.withInputStream { signingProperties.load(it) }
+def requiredSigningProperties = ['storeFile', 'storePassword', 'keyAlias', 'keyPassword']
+def missingSigningProperties = requiredSigningProperties.findAll {
+    !signingProperties.getProperty(it)?.trim()
+}
+if (!missingSigningProperties.isEmpty()) {
+    throw new GradleException(
+        'Android release signing properties are missing: ' + missingSigningProperties.join(', ')
+    )
+}
+
 def twaManifest = [
     applicationId: 'io.github.usamaawol.goldenakhira',
     hostName: 'goldenakhirabuilder1.vercel.app', // The domain being opened in the TWA.
@@ -53,6 +73,14 @@ def twaManifest = [
 android {
     compileSdkVersion 36
     namespace "io.github.usamaawol.goldenakhira"
+    signingConfigs {
+        release {
+            storeFile file(signingProperties.getProperty('storeFile'))
+            storePassword signingProperties.getProperty('storePassword')
+            keyAlias signingProperties.getProperty('keyAlias')
+            keyPassword signingProperties.getProperty('keyPassword')
+        }
+    }
     defaultConfig {
         applicationId "io.github.usamaawol.goldenakhira"
         minSdkVersion 24
@@ -153,6 +181,7 @@ android {
     buildTypes {
         release {
             minifyEnabled true
+            signingConfig signingConfigs.release
         }
     }
     compileOptions {

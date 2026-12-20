@@ -8,7 +8,8 @@
       "namespace": "android_app",
       "package_name": "io.github.usamaawol.goldenakhira",
       "sha256_cert_fingerprints": [
-        "D2:6C:2A:8B:7F:5A:7D:D3:AE:36:6E:58:C6:26:05:B2:2C:C8:19:C2:7B:54:8E:AC:1A:D3:E1:F5:AC:03:42:EC"
+        "D2:6C:2A:8B:7F:5A:7D:D3:AE:36:6E:58:C6:26:05:B2:2C:C8:19:C2:7B:54:8E:AC:1A:D3:E1:F5:AC:03:42:EC",
+        "76:9B:4A:80:F8:F7:00:0C:EC:A1:CE:84:10:90:73:E5:59:95:D4:14:17:D0:00:6B:59:8A:5F:41:A3:10:15:80"
       ]
     }
   }

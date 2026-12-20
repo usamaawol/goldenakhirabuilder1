@@ -502,7 +502,7 @@ export default function ProfilePage() {
             </p>
             <div className="pt-2 border-t border-border flex justify-between">
               <span className="text-muted-foreground">Version</span>
-              <span className="text-foreground font-medium">1.0.0</span>
+              <span className="text-foreground font-medium">1.1.0</span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Platform</span>

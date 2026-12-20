@@ -153,8 +153,10 @@ final class TwaAzanBridge {
 
         @Override
         public void onMessageChannelReady(android.os.Bundle extras) {
+            Log.i(TAG, "TWA message channel ready.");
             int result = session == null ? CustomTabsService.RESULT_FAILURE_REMOTE_ERROR
                     : session.postMessage(SYNC_REQUEST, null);
+            Log.i(TAG, "TWA bridge postMessage result: " + result);
             if (result != CustomTabsService.RESULT_SUCCESS) {
                 Log.e(TAG, "Unable to request settings over the TWA message channel: " + result);
             }
@@ -162,6 +164,7 @@ final class TwaAzanBridge {
 
         @Override
         public void onPostMessage(String message, android.os.Bundle extras) {
+            Log.i(TAG, "Received TWA postMessage; dispatching to native handlers.");
             if (ExternalBrowserLauncher.handle(appContext, providerPackage, message)) return;
             AzanSyncMessageHandler.handle(appContext, message);
         }
