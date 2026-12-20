@@ -511,18 +511,16 @@ export default function ProfilePage() {
 
         {/* Privacy & Account Controls */}
         <div className="card-elevated mb-4 space-y-2">
-          <a
-            href="https://goldenakhirabuilder1.vercel.app/privacy-policy"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full flex items-center justify-between py-2 text-sm text-foreground hover:text-primary transition-colors"
+          <button
+            onClick={() => window.open("https://goldenakhirabuilder1.vercel.app/privacy-policy", "_blank")}
+            className="w-full flex items-center justify-between py-2 text-sm text-foreground hover:text-primary transition-colors text-left"
           >
             <span className="flex items-center gap-2.5 font-medium">
               <ShieldCheck size={16} className="text-primary" />
               Privacy Policy
             </span>
             <ChevronRight size={16} className="text-muted-foreground" />
-          </a>
+          </button>
           <div className="border-t border-border" />
           <Link
             to="/delete-account"
