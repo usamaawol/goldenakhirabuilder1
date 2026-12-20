@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/authContext";
 import { useLang } from "@/contexts/langContext";
 import { deleteAuthenticatedAccount } from "@/lib/accountDeletionService";
+import { openPrivacyPolicyOutsideApp } from "@/lib/androidBridge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
@@ -109,6 +110,9 @@ export default function DeleteAccountPage() {
                 <Button asChild variant="outline" className="rounded-xl">
                   <a
                     href="https://goldenakhirabuilder1.vercel.app/privacy-policypolicy"
+                    onClick={(event) => {
+                      if (openPrivacyPolicyOutsideApp()) event.preventDefault();
+                    }}
                   >
                     Read Privacy Policy
                   </a>
@@ -176,6 +180,9 @@ export default function DeleteAccountPage() {
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                 <a
                   href="https://goldenakhirabuilder1.vercel.app/privacy-policypolicy"
+                  onClick={(event) => {
+                    if (openPrivacyPolicyOutsideApp()) event.preventDefault();
+                  }}
                   className="text-xs text-primary hover:underline"
                 >
                   Privacy Policy

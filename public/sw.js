@@ -143,6 +143,15 @@ self.addEventListener("fetch", (event) => {
 
   // App shell navigation: network first, fallback to cached shell
   if (request.mode === "navigate") {
+    if (
+      url.pathname === "/privacy-policypolicy" ||
+      url.pathname === "/privacy-policy" ||
+      url.pathname === "/privacy-policy.html" ||
+      url.pathname === "/privacy"
+    ) {
+      return;
+    }
+
     event.respondWith(
       fetch(request)
         .then((response) => {

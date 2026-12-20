@@ -4,6 +4,7 @@ import {
   Bell, Compass, ShieldCheck, Moon, Sun, Info, Trash2,
 } from "lucide-react";
 import { triggerAppTour } from "@/lib/onboarding";
+import { openPrivacyPolicyOutsideApp } from "@/lib/androidBridge";
 import { useAuth } from "@/contexts/authContext";
 import { useLang } from "@/contexts/langContext";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -173,6 +174,9 @@ export default function ProfilePage() {
           <div className="pt-2">
             <a
               href="https://goldenakhirabuilder1.vercel.app/privacy-policypolicy"
+              onClick={(event) => {
+                if (openPrivacyPolicyOutsideApp()) event.preventDefault();
+              }}
               className="text-xs text-primary hover:underline"
             >
               Privacy Policy
@@ -511,6 +515,9 @@ export default function ProfilePage() {
         <div className="card-elevated mb-4 space-y-2">
           <a
             href="https://goldenakhirabuilder1.vercel.app/privacy-policypolicy"
+            onClick={(event) => {
+              if (openPrivacyPolicyOutsideApp()) event.preventDefault();
+            }}
             className="w-full flex items-center justify-between py-2 text-sm text-foreground hover:text-primary transition-colors text-left"
           >
             <span className="flex items-center gap-2.5 font-medium">

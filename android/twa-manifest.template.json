@@ -14,8 +14,8 @@
   "iconUrl": "https://goldenakhirabuilder1.vercel.app/icon-512.png",
   "maskableIconUrl": "https://goldenakhirabuilder1.vercel.app/icon-maskable-512.png",
   "splashScreenFadeOutDuration": 300,
-  "appVersionCode": 1,
-  "appVersionName": "1.0.0",
+  "appVersionCode": 2,
+  "appVersionName": "1.1.0",
   "minSdkVersion": 24,
   "shortcuts": [
     {
