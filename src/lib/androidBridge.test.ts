@@ -1,15 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   initializeAndroidSyncBridge,
+  openPrivacyPolicyOutsideApp,
   resetAndroidSyncDedup,
   syncAndroidAzanAndReminders,
 } from '@/lib/androidBridge';
 
 const REQUEST = 'golden-akhira-azan-sync-v1';
+const BROWSER_HANDOFF_REQUEST = 'golden-akhira-twa-bridge-v2';
 const TRUSTED_ORIGIN = 'https://goldenakhirabuilder1.vercel.app';
 
-function deliverNativeRequest(port: MessagePort, senderOrigin = TRUSTED_ORIGIN): void {
-  const event = new MessageEvent('message', { data: REQUEST, origin: senderOrigin });
+function deliverNativeRequest(
+  port: MessagePort,
+  senderOrigin = TRUSTED_ORIGIN,
+  request = REQUEST,
+): void {
+  const event = new MessageEvent('message', { data: request, origin: senderOrigin });
   Object.defineProperty(event, 'ports', { value: [port] });
   window.dispatchEvent(event);
 }
@@ -184,5 +190,65 @@ describe('androidBridge native reminder sync', () => {
     localStorage.setItem('last-location', JSON.stringify({ lat: 9.03, lng: 38.74 }));
     expect(syncAndroidAzanAndReminders()).toBe('not-twa');
     expect(openSpy).not.toHaveBeenCalled();
+  });
+
+  it('requests the native browser to open the policy only from an active TWA channel', () => {
+    sessionStorage.setItem('golden-akhira-twa-session', '1');
+    const port = createPort();
+    deliverNativeRequest(port, TRUSTED_ORIGIN, BROWSER_HANDOFF_REQUEST);
+
+    expect(openPrivacyPolicyOutsideApp()).toBe(true);
+    expect(port.postMessage).toHaveBeenLastCalledWith(
+      JSON.stringify({ type: 'golden-akhira/open-privacy-policy', version: 1 }),
+    );
+    expect(openSpy).not.toHaveBeenCalled();
+  });
+
+  it('does not claim a browser handoff when outside the TWA or before the channel is ready', () => {
+    expect(openPrivacyPolicyOutsideApp()).toBe(false);
+
+    sessionStorage.setItem('golden-akhira-twa-session', '1');
+    expect(openPrivacyPolicyOutsideApp()).toBe(false);
+  });
+
+  it('opens the policy in a browser tab from an installed standalone PWA', () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(() => ({
+      matches: true,
+      media: '(display-mode: standalone)',
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => true,
+    }));
+
+    expect(openPrivacyPolicyOutsideApp()).toBe(true);
+    expect(openSpy).toHaveBeenCalledWith(
+      'https://goldenakhirabuilder1.vercel.app/privacy-policypolicy',
+      '_blank',
+    );
+  });
+
+  it('falls back to a browser tab for a TWA version without native browser handoff support', () => {
+    sessionStorage.setItem('golden-akhira-twa-session', '1');
+    const port = createPort();
+    deliverNativeRequest(port);
+    vi.spyOn(window, 'matchMedia').mockImplementation(() => ({
+      matches: true,
+      media: '(display-mode: standalone)',
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => true,
+    }));
+
+    expect(openPrivacyPolicyOutsideApp()).toBe(true);
+    expect(openSpy).toHaveBeenCalledWith(
+      'https://goldenakhirabuilder1.vercel.app/privacy-policypolicy',
+      '_blank',
+    );
   });
 });

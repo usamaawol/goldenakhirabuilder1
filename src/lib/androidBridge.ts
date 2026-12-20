@@ -8,7 +8,13 @@ import {
 const PRAYER_IDS: PrayerId[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 const TRUSTED_WEB_ORIGIN = 'https://goldenakhirabuilder1.vercel.app';
 const NATIVE_SYNC_REQUEST = 'golden-akhira-azan-sync-v1';
+const NATIVE_BROWSER_HANDOFF_REQUEST = 'golden-akhira-twa-bridge-v2';
 const NATIVE_MESSAGE_TYPE = 'golden-akhira/azan-settings';
+const PRIVACY_POLICY_URL = `${TRUSTED_WEB_ORIGIN}/privacy-policypolicy`;
+const NATIVE_OPEN_PRIVACY_POLICY_MESSAGE = JSON.stringify({
+  type: 'golden-akhira/open-privacy-policy',
+  version: 1,
+});
 
 export type AndroidAzanSettings = {
   enabled: boolean;
@@ -30,6 +36,7 @@ export type AndroidSyncMessage =
   | { type: typeof NATIVE_MESSAGE_TYPE; version: 1; settings: AndroidAzanSettings };
 
 let messagePort: MessagePort | null = null;
+let nativeBrowserHandoffSupported = false;
 let lastSentMessage = '';
 let pendingMessage = '';
 let listenerInstalled = false;
@@ -44,6 +51,7 @@ export type AndroidSyncResult =
 export function resetAndroidSyncDedup(): void {
   messagePort?.close();
   messagePort = null;
+  nativeBrowserHandoffSupported = false;
   lastSentMessage = '';
   pendingMessage = '';
 }
@@ -246,7 +254,7 @@ function handleNativeMessage(event: MessageEvent): void {
   if (
     window.location.origin !== TRUSTED_WEB_ORIGIN ||
     event.origin !== TRUSTED_WEB_ORIGIN ||
-    event.data !== NATIVE_SYNC_REQUEST ||
+    (event.data !== NATIVE_SYNC_REQUEST && event.data !== NATIVE_BROWSER_HANDOFF_REQUEST) ||
     event.ports.length !== 1
   ) {
     return;
@@ -254,6 +262,7 @@ function handleNativeMessage(event: MessageEvent): void {
 
   const previousPort = messagePort;
   messagePort = event.ports[0];
+  nativeBrowserHandoffSupported = event.data === NATIVE_BROWSER_HANDOFF_REQUEST;
   lastSentMessage = '';
   previousPort?.close();
   messagePort.start();
@@ -266,6 +275,31 @@ export function initializeAndroidSyncBridge(): void {
   if (typeof window === 'undefined' || listenerInstalled) return;
   window.addEventListener('message', handleNativeMessage);
   listenerInstalled = true;
+}
+
+export function openPrivacyPolicyOutsideApp(): boolean {
+  if (isAndroidTwaEnvironment() && messagePort && nativeBrowserHandoffSupported) {
+    const port = messagePort;
+    try {
+      port.postMessage(NATIVE_OPEN_PRIVACY_POLICY_MESSAGE);
+      return true;
+    } catch (error) {
+      if (!(error instanceof DOMException) || error.name !== 'InvalidStateError') {
+        throw error;
+      }
+      if (messagePort === port) {
+        messagePort = null;
+        lastSentMessage = '';
+      }
+      console.warn('Android browser handoff channel is closed.', error);
+    }
+  }
+
+  if (!window.matchMedia('(display-mode: standalone)').matches) return false;
+  const browserWindow = window.open(PRIVACY_POLICY_URL, '_blank');
+  if (!browserWindow) return false;
+  browserWindow.opener = null;
+  return true;
 }
 
 export function syncAndroidAzanAndReminders(overrides?: {

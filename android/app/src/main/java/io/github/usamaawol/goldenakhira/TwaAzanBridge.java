@@ -22,7 +22,7 @@ final class TwaAzanBridge {
     private static final String TAG = "TwaAzanBridge";
     private static final Uri APP_ORIGIN =
             Uri.parse("https://goldenakhirabuilder1.vercel.app");
-    private static final String SYNC_REQUEST = "golden-akhira-azan-sync-v1";
+    private static final String SYNC_REQUEST = "golden-akhira-twa-bridge-v2";
 
     private final Context appContext;
     private CustomTabsClient client;
@@ -162,6 +162,7 @@ final class TwaAzanBridge {
 
         @Override
         public void onPostMessage(String message, android.os.Bundle extras) {
+            if (ExternalBrowserLauncher.handle(appContext, providerPackage, message)) return;
             AzanSyncMessageHandler.handle(appContext, message);
         }
     };
