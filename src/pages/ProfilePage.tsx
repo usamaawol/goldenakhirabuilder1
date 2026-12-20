@@ -171,9 +171,14 @@ export default function ProfilePage() {
           </div>
 
           <div className="pt-2">
-            <Link to="/privacy" className="text-xs text-primary hover:underline">
+            <a 
+              href="https://goldenakhirabuilder1.vercel.app/privacy-policy" 
+              target="_blank" 
+              rel="noopener noreferrer"
+              className="text-xs text-primary hover:underline"
+            >
               Privacy Policy
-            </Link>
+            </a>
           </div>
         </motion.div>
       </div>
@@ -506,8 +511,10 @@ export default function ProfilePage() {
 
         {/* Privacy & Account Controls */}
         <div className="card-elevated mb-4 space-y-2">
-          <Link
-            to="/privacy"
+          <a
+            href="https://goldenakhirabuilder1.vercel.app/privacy-policy"
+            target="_blank"
+            rel="noopener noreferrer"
             className="w-full flex items-center justify-between py-2 text-sm text-foreground hover:text-primary transition-colors"
           >
             <span className="flex items-center gap-2.5 font-medium">
@@ -515,7 +522,7 @@ export default function ProfilePage() {
               Privacy Policy
             </span>
             <ChevronRight size={16} className="text-muted-foreground" />
-          </Link>
+          </a>
           <div className="border-t border-border" />
           <Link
             to="/delete-account"

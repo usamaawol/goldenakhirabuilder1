@@ -5,6 +5,7 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
+import android.util.Log;
 
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
@@ -12,6 +13,7 @@ import java.util.Date;
 import java.util.Locale;
 
 public final class AzanScheduler {
+    private static final String TAG = "AzanScheduler";
     private static final int REQUEST_CODE_BASE = 4100;
     private static final int REMINDER_REQUEST_CODE_BASE = 4200;
 
@@ -52,7 +54,8 @@ public final class AzanScheduler {
 
     private static void scheduleAzanAlarms(Context context) {
         cancelAll(context);
-        if (!AzanConfigStore.isEnabled(context)) return;
+        if (!AzanConfigStore.isEnabled(context)
+                && !AzanConfigStore.arePrayerNotificationsEnabled(context)) return;
 
         AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
@@ -94,19 +97,13 @@ public final class AzanScheduler {
                     PendingIntent.FLAG_UPDATE_CURRENT);
             if (alarmPi == null) continue;
 
-            if (canScheduleExact(am)) {
-                Intent showIntent = new Intent(context, LauncherActivity.class);
-                PendingIntent showPi = PendingIntent.getActivity(
-                        context,
-                        REQUEST_CODE_BASE + 100 + i,
-                        showIntent,
-                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-                am.setAlarmClock(new AlarmManager.AlarmClockInfo(targetTime, showPi), alarmPi);
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, targetTime, alarmPi);
-            } else {
-                am.set(AlarmManager.RTC_WAKEUP, targetTime, alarmPi);
-            }
+            Intent showIntent = new Intent(context, LauncherActivity.class);
+            PendingIntent showPi = PendingIntent.getActivity(
+                    context,
+                    REQUEST_CODE_BASE + 100 + i,
+                    showIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            scheduleAlarm(am, alarmPi, showPi, targetTime);
         }
     }
 
@@ -159,19 +156,38 @@ public final class AzanScheduler {
                     PendingIntent.FLAG_UPDATE_CURRENT);
             if (remPi == null) continue;
 
-            if (canScheduleExact(am)) {
-                Intent showIntent = new Intent(context, LauncherActivity.class);
-                PendingIntent showPi = PendingIntent.getActivity(
-                        context,
-                        REMINDER_REQUEST_CODE_BASE + 100 + i,
-                        showIntent,
-                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-                am.setAlarmClock(new AlarmManager.AlarmClockInfo(targetTime, showPi), remPi);
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, targetTime, remPi);
-            } else {
-                am.set(AlarmManager.RTC_WAKEUP, targetTime, remPi);
+            Intent showIntent = new Intent(context, LauncherActivity.class);
+            PendingIntent showPi = PendingIntent.getActivity(
+                    context,
+                    REMINDER_REQUEST_CODE_BASE + 100 + i,
+                    showIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            scheduleAlarm(am, remPi, showPi, targetTime);
+        }
+    }
+
+    private static void scheduleAlarm(
+            AlarmManager alarmManager,
+            PendingIntent alarmIntent,
+            PendingIntent showIntent,
+            long targetTime) {
+        if (canScheduleExact(alarmManager)) {
+            try {
+                alarmManager.setAlarmClock(
+                        new AlarmManager.AlarmClockInfo(targetTime, showIntent),
+                        alarmIntent);
+                return;
+            } catch (SecurityException exception) {
+                Log.e(TAG, "Exact-alarm access changed while scheduling; using an inexact fallback.", exception);
             }
+        } else {
+            Log.w(TAG, "Exact-alarm access is unavailable; background Azan playback may be delayed or blocked.");
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, targetTime, alarmIntent);
+        } else {
+            alarmManager.set(AlarmManager.RTC_WAKEUP, targetTime, alarmIntent);
         }
     }
 

@@ -17,6 +17,7 @@ package io.github.usamaawol.goldenakhira;
 
 import android.Manifest;
 import android.app.AlertDialog;
+import android.app.AlarmManager;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
@@ -29,6 +30,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.graphics.Matrix;
+import android.util.Log;
 
 import androidx.browser.trusted.TrustedWebActivityIntentBuilder;
 import androidx.core.content.ContextCompat;
@@ -45,10 +47,14 @@ public class LauncherActivity
     private boolean locationPrompted = false;
     private boolean notificationPrompted = false;
     private boolean awaitingSettingsReturn = false;
+    private boolean awaitingExactAlarmSettings = false;
     private boolean permissionFlowActive = false;
     private boolean twaLaunched = false;
     private boolean storedAlarmsScheduled;
+    private boolean exactAlarmPermissionInitialized;
+    private boolean exactAlarmPermissionAtLastSchedule;
     private PwaWrapperSplashScreenStrategy splashScreenStrategy;
+    private static final String TAG = "LauncherActivity";
 
     @Override
     protected boolean shouldLaunchImmediately() {
@@ -75,8 +81,12 @@ public class LauncherActivity
         }
         scheduleStoredAlarms();
 
-        if (savedInstanceState == null && !AzanConfigStore.isOnboardingCompleted(this)) {
-            runNextRuntimePermissionStep();
+        if (savedInstanceState == null) {
+            if (!AzanConfigStore.isOnboardingCompleted(this)) {
+                runNextRuntimePermissionStep();
+            } else if (hasAzanOrReminderEnabled()) {
+                requestExactAlarmAccessIfNeeded();
+            }
         }
         launchTwaWithNativeSession();
     }
@@ -95,6 +105,16 @@ public class LauncherActivity
                 permissionFlowActive = false;
                 finishIfReady();
             }
+        }
+        if (awaitingExactAlarmSettings) {
+            awaitingExactAlarmSettings = false;
+            exactAlarmPermissionAtLastSchedule = canScheduleExactAlarms();
+            exactAlarmPermissionInitialized = true;
+            if (exactAlarmPermissionAtLastSchedule) {
+                AzanScheduler.scheduleAll(this);
+            }
+            permissionFlowActive = false;
+            finishIfReady();
         }
         scheduleStoredAlarms();
     }
@@ -130,9 +150,7 @@ public class LauncherActivity
             }
         } else if (requestCode == REQ_NOTIFICATIONS) {
             if (isNotificationsGranted()) {
-                AzanConfigStore.setOnboardingCompleted(this, true);
-                permissionFlowActive = false;
-                finishIfReady();
+                runNextRuntimePermissionStep();
             } else {
                 showPermissionRationaleDialog(
                         "Prayer Notifications",
@@ -145,11 +163,7 @@ public class LauncherActivity
                                 openNotificationSettings();
                             }
                         },
-                        () -> {
-                            AzanConfigStore.setOnboardingCompleted(this, true);
-                            permissionFlowActive = false;
-                            finishIfReady();
-                        });
+                        this::runNextRuntimePermissionStep);
             }
         }
     }
@@ -166,9 +180,54 @@ public class LauncherActivity
             requestNotificationPermission();
             return;
         }
+        if ((!AzanConfigStore.isOnboardingCompleted(this) || hasAzanOrReminderEnabled())
+                && !canScheduleExactAlarms()) {
+            requestExactAlarmAccessIfNeeded();
+            return;
+        }
         AzanConfigStore.setOnboardingCompleted(this, true);
         permissionFlowActive = false;
         finishIfReady();
+    }
+
+    private void requestExactAlarmAccessIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || canScheduleExactAlarms()) return;
+
+        permissionFlowActive = true;
+        new AlertDialog.Builder(this)
+                .setTitle("Reliable Prayer Alarms")
+                .setMessage("Allow exact alarms so Golden Ahkira can start the offline Azan at the correct prayer time while the app is closed or the screen is locked.")
+                .setCancelable(false)
+                .setPositiveButton("Allow", (dialog, which) -> {
+                    awaitingExactAlarmSettings = true;
+                    try {
+                        startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                                .setData(Uri.parse("package:" + getPackageName())));
+                    } catch (RuntimeException exception) {
+                        Log.e(TAG, "Unable to open Android exact-alarm settings.", exception);
+                        awaitingExactAlarmSettings = false;
+                        permissionFlowActive = false;
+                        finishIfReady();
+                    }
+                })
+                .setNegativeButton("Not Now", (dialog, which) -> {
+                    AzanConfigStore.setOnboardingCompleted(this, true);
+                    permissionFlowActive = false;
+                    finishIfReady();
+                })
+                .show();
+    }
+
+    private boolean canScheduleExactAlarms() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true;
+        AlarmManager alarmManager = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+        return alarmManager != null && AzanScheduler.canScheduleExact(alarmManager);
+    }
+
+    private boolean hasAzanOrReminderEnabled() {
+        return AzanConfigStore.isEnabled(this)
+                || AzanConfigStore.arePrayerNotificationsEnabled(this)
+                || AzanConfigStore.isReminderEnabled(this);
     }
 
     private void finishIfReady() {
@@ -176,12 +235,25 @@ public class LauncherActivity
     }
 
     private void scheduleStoredAlarms() {
-        if (storedAlarmsScheduled) return;
-        if (AzanConfigStore.isEnabled(this)) {
+        boolean exactAlarmPermission = canScheduleExactAlarms();
+        if (storedAlarmsScheduled) {
+            if (exactAlarmPermissionInitialized
+                    && exactAlarmPermission != exactAlarmPermissionAtLastSchedule
+                    && hasAzanOrReminderEnabled()) {
+                AzanScheduler.scheduleAll(this);
+            }
+            exactAlarmPermissionAtLastSchedule = exactAlarmPermission;
+            exactAlarmPermissionInitialized = true;
+            return;
+        }
+        if (AzanConfigStore.isEnabled(this)
+                || AzanConfigStore.arePrayerNotificationsEnabled(this)) {
             AzanScheduler.scheduleAll(this);
         } else if (AzanConfigStore.isReminderEnabled(this)) {
             AzanScheduler.scheduleReminders(this);
         }
+        exactAlarmPermissionAtLastSchedule = exactAlarmPermission;
+        exactAlarmPermissionInitialized = true;
         storedAlarmsScheduled = true;
     }
 
@@ -273,7 +345,8 @@ public class LauncherActivity
                         AzanConfigStore.getMadhab(this),
                         AzanConfigStore.getPrayersMask(this),
                         AzanConfigStore.getVolume(this));
-                if (locationChanged && AzanConfigStore.isEnabled(this)) {
+                if (locationChanged && (AzanConfigStore.isEnabled(this)
+                        || AzanConfigStore.arePrayerNotificationsEnabled(this))) {
                     AzanScheduler.scheduleAzan(this);
                 }
                 if (locationChanged && AzanConfigStore.isReminderEnabled(this)) {

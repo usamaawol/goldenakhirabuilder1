@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { AzanContext } from '@/contexts/azanContext';
 import { useLang } from '@/contexts/langContext';
 import { azanController } from '@/lib/azanController';
+import { isAndroidTwaEnvironment } from '@/lib/androidBridge';
 import {
   cacheAzanAudio,
   isAzanAudioCached,
@@ -50,6 +51,7 @@ export function AzanProvider({ children }: { children: ReactNode }) {
         location: readStoredLocation(),
         prayerSettings: readStoredPrayerSettings(),
         lang: lang === 'ar' ? 'ar' : 'en',
+        autoSchedule: !isAndroidTwaEnvironment(),
       });
     },
     [lang],

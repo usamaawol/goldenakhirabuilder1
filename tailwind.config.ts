@@ -17,6 +17,8 @@ export default {
       fontFamily: {
         cairo: ["Cairo", "sans-serif"],
         amiri: ["Amiri", "serif"],
+        quran: ["'Scheherazade New'", "serif"],
+        naskh: ["'Noto Naskh Arabic'", "serif"],
       },
       colors: {
         border: "hsl(var(--border))",

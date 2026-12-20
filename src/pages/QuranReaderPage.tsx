@@ -43,10 +43,10 @@ interface Surah {
 
 type FontSize = "sm" | "md" | "lg" | "xl";
 const FONT_SIZES: Record<FontSize, string> = {
-  sm: "text-[clamp(1.12rem,4.3vw,1.4rem)] leading-[2.05] md:text-xl md:leading-[2.3]",
-  md: "text-[clamp(1.3rem,5vw,1.68rem)] leading-[2.15] md:text-2xl md:leading-[2.45]",
-  lg: "text-[clamp(1.48rem,5.5vw,1.95rem)] leading-[2.25] md:text-3xl md:leading-[2.55]",
-  xl: "text-[clamp(1.68rem,6.1vw,2.2rem)] leading-[2.35] md:text-4xl md:leading-[2.65]",
+  sm: "font-quran text-[clamp(1.25rem,4.8vw,1.6rem)] leading-[2.2] md:text-2xl md:leading-[2.5]",
+  md: "font-quran text-[clamp(1.45rem,5.5vw,1.85rem)] leading-[2.3] md:text-3xl md:leading-[2.6]",
+  lg: "font-quran text-[clamp(1.65rem,6.2vw,2.15rem)] leading-[2.4] md:text-4xl md:leading-[2.7]",
+  xl: "font-quran text-[clamp(1.85rem,7vw,2.45rem)] leading-[2.5] md:text-5xl md:leading-[2.8]",
 };
 
 const FONT_SIZE_LABELS: Record<FontSize, string> = {
@@ -787,16 +787,17 @@ export default function QuranReaderPage() {
               {groups.map((group) => (
                 <div key={`${group.surahId}-${group.verses[0]?.ayah}`}>
                   {group.verses[0]?.ayah === 1 && (
-                    <div className="mb-4 text-center" dir="rtl">
+                    <div className="mb-6 text-center" dir="rtl">
                       <div
-                        className="mx-auto my-2 py-2 px-6 rounded-lg border-2 border-[#246A6E] dark:border-gold-premium/50 bg-[#F5EEDC] dark:bg-[#1E1C16] shadow-[inset_0_0_0_2px_rgba(200,162,74,0.45)] dark:shadow-[inset_0_0_0_1px_rgba(244,200,53,0.2)]"
+                        className="mx-auto my-4 py-3 px-8 rounded-2xl border-2 border-[#103C32] dark:border-gold-premium/50 bg-[#F5EEDC] dark:bg-[#1E1C16] shadow-md flex items-center justify-center relative overflow-hidden group"
                       >
-                        <p className="font-amiri text-xl sm:text-2xl font-bold text-[#1A4E52] dark:text-gold-premium">
+                        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-[#D5B66D]/10 to-transparent transform -translate-x-full group-hover:translate-x-full transition-transform duration-1000" />
+                        <p className="font-quran text-2xl sm:text-3xl font-bold text-[#103C32] dark:text-gold-premium drop-shadow-sm">
                           {formatSurahCartoucheName(group.surahName)}
                         </p>
                       </div>
                       {group.surahId !== 1 && group.surahId !== 9 && (
-                        <p className="text-foreground font-amiri text-xl sm:text-2xl mt-3 mb-1 leading-loose">
+                        <p className="text-foreground font-quran text-3xl sm:text-4xl mt-6 mb-4 leading-loose drop-shadow-sm opacity-90">
                           بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ
                         </p>
                       )}
@@ -805,7 +806,7 @@ export default function QuranReaderPage() {
 
                   <div
                     className={cn(
-                      "text-justify font-amiri dark:text-[#F4EFE4]",
+                      "text-justify dark:text-[#F4EFE4] quran-text-shaping",
                       FONT_SIZES[fontSize],
                     )}
                     dir="rtl"
@@ -861,28 +862,33 @@ export default function QuranReaderPage() {
                           }}
                           style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none" }}
                           className={cn(
-                            "inline cursor-pointer select-none touch-manipulation rounded px-0.5 transition-colors",
-                            isActive && "bg-[#246A6E]/15 text-[#1A4E52] dark:bg-primary/25 dark:text-primary font-bold",
-                            !isActive && isSelected && "bg-gold-premium/20 ring-1 ring-gold-premium/45",
-                            isHighlighted && "bg-amber-500/20 underline decoration-amber-500/60",
+                            "inline cursor-pointer select-none touch-manipulation rounded-lg px-1 transition-all duration-300",
+                            isActive && "bg-[#103C32]/10 text-[#103C32] dark:bg-primary/25 dark:text-primary font-bold shadow-[0_0_20px_rgba(16,60,50,0.1)]",
+                            !isActive && isSelected && "bg-gold-premium/20 ring-2 ring-gold-premium/45",
+                            isHighlighted && "bg-amber-500/20 underline underline-offset-8 decoration-amber-500/60",
                           )}
                         >
                           {v.text}{" "}
                           <span
                             className={cn(
-                              "inline-flex items-center justify-center align-middle mx-1.5 font-amiri text-[0.78em] select-none",
+                              "inline-flex items-center justify-center align-middle mx-1 font-quran text-[0.85em] select-none relative",
                               isActive
-                                ? "text-[#246A6E] dark:text-primary font-bold"
+                                ? "text-[#103C32] dark:text-primary font-bold"
                                 : isBookmarked
                                   ? "text-amber-600 dark:text-amber-400 font-bold"
-                                  : "text-[#1A4E52] dark:text-gold-premium",
+                                  : "text-[#103C32]/80 dark:text-gold-premium",
                             )}
                             title={`${group.transliteration} ${v.ayah}${isBookmarked ? " ★" : ""}${hasNote ? " ✎" : ""}`}
                           >
                             {isActive && audio.isLoading ? (
                               <Loader2 size={13} className="animate-spin inline" />
                             ) : (
-                              <>﴿{toArabicDigits(v.ayah)}﴾</>
+                              <span className="relative flex items-center justify-center min-w-[1.8em]">
+                                <span className="opacity-40 text-[1.4em]">۝</span>
+                                <span className="absolute inset-0 flex items-center justify-center text-[0.7em] mt-0.5">
+                                  {toArabicDigits(v.ayah)}
+                                </span>
+                              </span>
                             )}
                           </span>{" "}
                         </span>

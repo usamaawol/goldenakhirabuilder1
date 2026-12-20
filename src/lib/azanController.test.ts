@@ -107,6 +107,33 @@ describe('AzanController & AzanService', () => {
     controller.destroy();
   });
 
+  it('does not auto-play or notify when native Android owns TWA prayer alarms', async () => {
+    const now = DateTime.fromISO('2026-06-15T00:05:00', { zone: 'Asia/Riyadh' });
+    const schedule = buildDailyAzanSchedule(21.4225, 39.8262, DEFAULT_SETTINGS, now);
+    const audio = createMockAudio();
+    const showNotification = vi.fn();
+    const controller = new AzanController({
+      createAudio: () => audio,
+      showNotification,
+      getPermission: () => 'granted',
+      now: () => now,
+    });
+
+    controller.configure({
+      settings: { ...DEFAULT_AZAN_SETTINGS },
+      location: { lat: 21.4225, lng: 39.8262 },
+      prayerSettings: DEFAULT_SETTINGS,
+      lang: 'en',
+      autoSchedule: false,
+    });
+    await vi.advanceTimersByTimeAsync(schedule[0].at.diff(now).as('milliseconds') + 10);
+
+    expect(audio.playMock).not.toHaveBeenCalled();
+    expect(showNotification).not.toHaveBeenCalled();
+    expect(controller.getState().nextScheduledPrayer).toBeNull();
+    controller.destroy();
+  });
+
   it('prevents duplicate playback or notifications after page refresh for the same prayer', async () => {
     const now = DateTime.fromISO('2026-06-15T04:00:00', { zone: 'Asia/Riyadh' });
     const schedule = buildDailyAzanSchedule(21.4225, 39.8262, DEFAULT_SETTINGS, now);

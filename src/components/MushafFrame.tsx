@@ -76,46 +76,64 @@ export default function MushafFrame({
   return (
     <div
       className={cn(
-        "relative w-full rounded-lg sm:rounded-xl bg-[#FCF8EE] dark:bg-[#121215] shadow-[0_14px_40px_-12px_rgba(16,60,50,0.22)] dark:shadow-[0_18px_50px_-12px_rgba(0,0,0,0.75)] p-0.5 sm:p-3 transition-colors flex flex-col",
+        "relative w-full rounded-2xl bg-[#FDFBF7] dark:bg-[#0B0B0D] shadow-[0_20px_50px_-12px_rgba(0,0,0,0.15)] p-1 sm:p-4 transition-all duration-500 flex flex-col",
         className,
       )}
     >
-      {/* Ornate Madinah Mushaf outer border (teal & gold in light mode, obsidian & gold in night mode) */}
-      <div
-        className="relative flex-1 min-h-0 flex flex-col rounded-md sm:rounded-lg p-[4px] sm:p-[12px] border-2 border-[#246A6E] dark:border-gold-premium/45 shadow-[inset_0_0_0_2px_#C8A24A] dark:shadow-[inset_0_0_0_1px_rgba(244,200,53,0.22)] bg-[repeating-linear-gradient(45deg,rgba(28,102,108,0.22)_0px,rgba(28,102,108,0.22)_2px,transparent_2px,transparent_7px),repeating-linear-gradient(-45deg,rgba(200,162,74,0.22)_0px,rgba(200,162,74,0.22)_2px,transparent_2px,transparent_7px)] dark:bg-none dark:bg-[#101013]"
-      >
-        {/* Top header cartouches (RTL: Juz on right, Surah on left) */}
+      {/* Traditional Ornate Border Container */}
+      <div className="relative flex-1 flex flex-col rounded-xl p-2 sm:p-5 border-[3px] border-[#103C32] dark:border-gold-premium/40 bg-[#FCF8EE] dark:bg-[#111113]">
+        
+        {/* The Ornate Patterns (Corner Ornaments) */}
+        <div className="absolute top-0 left-0 w-12 h-12 border-t-[3px] border-l-[3px] border-[#D5B66D] rounded-tl-lg pointer-events-none z-20" />
+        <div className="absolute top-0 right-0 w-12 h-12 border-t-[3px] border-r-[3px] border-[#D5B66D] rounded-tr-lg pointer-events-none z-20" />
+        <div className="absolute bottom-0 left-0 w-12 h-12 border-b-[3px] border-l-[3px] border-[#D5B66D] rounded-bl-lg pointer-events-none z-20" />
+        <div className="absolute bottom-0 right-0 w-12 h-12 border-b-[3px] border-r-[3px] border-[#D5B66D] rounded-br-lg pointer-events-none z-20" />
+
+        {/* Top Header Cartouches */}
         <div
           dir="rtl"
-          className="relative z-10 flex items-center justify-between gap-2 px-1.5 sm:px-4 -mt-4 sm:-mt-5 mb-1.5 sm:mb-2"
+          className="relative z-30 flex items-center justify-between gap-4 px-2 -mt-6 sm:-mt-9 mb-4"
         >
-          <div className="px-3.5 py-0.5 rounded-full bg-[#FCF8EE] dark:bg-[#18181B] border-2 border-[#246A6E] dark:border-gold-premium/50 shadow-sm">
-            <span className="font-amiri text-xs sm:text-sm font-bold text-[#1A4E52] dark:text-gold-premium">
+          {/* Juz Label */}
+          <div className="relative px-5 py-1.5 bg-[#103C32] rounded-full border-2 border-[#D5B66D] shadow-lg transform hover:scale-105 transition-transform duration-300">
+            <div className="absolute -inset-1 border border-[#D5B66D]/30 rounded-full" />
+            <span className="font-quran text-sm sm:text-base font-bold text-[#D5B66D] drop-shadow-sm whitespace-nowrap">
               {juzLabel}
             </span>
           </div>
 
-          <div className="px-3.5 py-0.5 rounded-full bg-[#FCF8EE] dark:bg-[#18181B] border-2 border-[#246A6E] dark:border-gold-premium/50 shadow-sm">
-            <span className="font-amiri text-xs sm:text-sm font-bold text-[#1A4E52] dark:text-gold-premium">
+          {/* Surah Label */}
+          <div className="relative px-5 py-1.5 bg-[#103C32] rounded-full border-2 border-[#D5B66D] shadow-lg transform hover:scale-105 transition-transform duration-300">
+            <div className="absolute -inset-1 border border-[#D5B66D]/30 rounded-full" />
+            <span className="font-quran text-sm sm:text-base font-bold text-[#D5B66D] drop-shadow-sm whitespace-nowrap">
               {surahLabel}
             </span>
           </div>
         </div>
 
-        {/* Inner page frame */}
-        <div className="relative flex-1 flex flex-col justify-center rounded bg-[#FFFDF7] dark:bg-[#151518] border-[1.5px] border-[#246A6E] dark:border-gold-premium/35 shadow-[inset_0_0_0_2px_rgba(200,162,74,0.45)] dark:shadow-[inset_0_0_0_1px_rgba(244,200,53,0.14)] px-2.5 py-3 sm:px-8 sm:py-6">
-          {children}
+        {/* Main Mushaf Page Content Area */}
+        <div className="relative flex-1 flex flex-col rounded-lg bg-[#FCF8EE] dark:bg-[#151518] border border-[#D5B66D]/30 shadow-[inset_0_2px_10px_rgba(0,0,0,0.05)] px-3 py-6 sm:px-10 sm:py-10 min-h-[500px]">
+          {/* Subtle Background Pattern */}
+          <div className="absolute inset-0 opacity-[0.03] pointer-events-none bg-[url('https://www.transparenttextures.com/patterns/papyros.png')]" />
+          
+          <div className="relative z-10 flex-1">
+            {children}
+          </div>
         </div>
 
-        {/* Bottom center page number cartouche */}
-        <div className="relative z-10 flex items-center justify-center -mb-4 sm:-mb-5 mt-1.5 sm:mt-2">
-          <div className="min-w-[3.25rem] px-4 py-0.5 rounded-full bg-[#FCF8EE] dark:bg-[#18181B] border-2 border-[#246A6E] dark:border-gold-premium/50 shadow-sm text-center">
-            <span className="font-amiri text-xs sm:text-sm font-bold text-[#1A4E52] dark:text-gold-premium">
-              {pageLabel}
-            </span>
+        {/* Bottom Page Number */}
+        <div className="relative z-30 flex items-center justify-center -mb-6 sm:-mb-8 mt-4">
+          <div className="relative min-w-[4rem] h-10 flex items-center justify-center bg-[#103C32] rounded-full border-2 border-[#D5B66D] shadow-lg transform hover:scale-110 transition-transform duration-300">
+             <div className="absolute -inset-1 border border-[#D5B66D]/30 rounded-full" />
+             <span className="font-quran text-lg font-bold text-[#D5B66D]">
+               {pageLabel}
+             </span>
           </div>
         </div>
       </div>
+
+      {/* Outer Glow Effect */}
+      <div className="absolute -inset-1 bg-gradient-to-b from-[#D5B66D]/10 to-transparent rounded-3xl blur-2xl -z-10 pointer-events-none" />
     </div>
   );
 }
