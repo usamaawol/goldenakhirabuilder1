@@ -107,7 +107,7 @@ describe("useMushafPageFit & 604-page boundaries", () => {
     expect(p604[p604.length - 1]).toMatchObject({ surahId: 114, ayah: 6 });
   });
 
-  it("attaches ResizeObserver when supported", () => {
+  it("attaches ResizeObserver only to the outer viewport to prevent feedback loops", () => {
     const observe = vi.fn();
     const disconnect = vi.fn();
     vi.stubGlobal(
@@ -116,7 +116,7 @@ describe("useMushafPageFit & 604-page boundaries", () => {
     );
 
     render(<PageFitHarness viewportHeight={500} scrollHeightForFont={() => 300} />);
-    expect(observe).toHaveBeenCalledTimes(2);
+    expect(observe).toHaveBeenCalledTimes(1);
 
     vi.unstubAllGlobals();
   });

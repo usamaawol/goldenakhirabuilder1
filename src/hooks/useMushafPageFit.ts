@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 export type MushafFontSizePreset = "sm" | "md" | "lg" | "xl";
 
@@ -51,7 +51,21 @@ export function useMushafPageFit(
     needsFallbackScroll: false,
   }));
 
+  const isMeasuringRef = useRef(false);
+  const lastViewportSizeRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
+
+  const commitFit = useCallback((next: MushafPageFitResult) => {
+    setFit((prev) =>
+      prev.fontSizePx === next.fontSizePx &&
+      prev.lineHeight === next.lineHeight &&
+      prev.needsFallbackScroll === next.needsFallbackScroll
+        ? prev
+        : next,
+    );
+  }, []);
+
   const measureAndFit = useCallback(() => {
+    if (isMeasuringRef.current) return;
     const viewport = viewportRef.current;
     const content = contentRef.current;
     if (!viewport || !content) return;
@@ -59,62 +73,68 @@ export function useMushafPageFit(
     const availableHeight = viewport.clientHeight;
     if (availableHeight <= 0) return;
 
-    const vw = typeof window !== "undefined" ? window.innerWidth : 390;
-    const maxPx = vw >= 640 ? DESKTOP_MAX_PX[preset] : MOBILE_MAX_PX[preset];
+    isMeasuringRef.current = true;
+    try {
+      lastViewportSizeRef.current = { w: viewport.clientWidth, h: availableHeight };
+      const vw = typeof window !== "undefined" ? window.innerWidth : 390;
+      const maxPx = vw >= 640 ? DESKTOP_MAX_PX[preset] : MOBILE_MAX_PX[preset];
 
-    const applyCandidate = (px: number) => {
-      const lh = computeLineHeightForFontSize(px, maxPx);
-      content.style.setProperty("--mushaf-font-size", `${px}px`);
-      content.style.setProperty("--mushaf-line-height", String(lh));
-      return lh;
-    };
+      const applyCandidate = (px: number) => {
+        const lh = computeLineHeightForFontSize(px, maxPx);
+        content.style.setProperty("--mushaf-font-size", `${px}px`);
+        content.style.setProperty("--mushaf-line-height", String(lh));
+        return lh;
+      };
 
-    // Fast path: check if max preferred size already fits
-    let chosenLh = applyCandidate(maxPx);
-    if (content.scrollHeight <= availableHeight + 1) {
-      setFit({ fontSizePx: maxPx, lineHeight: chosenLh, needsFallbackScroll: false });
-      return;
-    }
-
-    // Binary search between MIN_READABLE_PX and maxPx (0.5px precision)
-    let low = MIN_READABLE_PX;
-    let high = maxPx;
-    let bestPx = MIN_READABLE_PX;
-    let bestLh = computeLineHeightForFontSize(MIN_READABLE_PX, maxPx);
-    let fitsAtMin = false;
-
-    for (let iter = 0; iter < 9; iter++) {
-      const mid = Math.round(((low + high) / 2) * 2) / 2;
-      const lh = applyCandidate(mid);
+      // Fast path: check if max preferred size already fits
+      let chosenLh = applyCandidate(maxPx);
       if (content.scrollHeight <= availableHeight + 1) {
-        fitsAtMin = true;
-        bestPx = mid;
-        bestLh = lh;
-        low = mid + 0.5;
-      } else {
-        high = mid - 0.5;
+        commitFit({ fontSizePx: maxPx, lineHeight: chosenLh, needsFallbackScroll: false });
+        return;
       }
-      if (low > high) break;
-    }
 
-    if (!fitsAtMin) {
-      chosenLh = applyCandidate(MIN_READABLE_PX);
-      const stillOverflows = content.scrollHeight > availableHeight + 2;
-      setFit({
-        fontSizePx: MIN_READABLE_PX,
-        lineHeight: chosenLh,
-        needsFallbackScroll: stillOverflows,
+      // Binary search between MIN_READABLE_PX and maxPx (0.5px precision)
+      let low = MIN_READABLE_PX;
+      let high = maxPx;
+      let bestPx = MIN_READABLE_PX;
+      let bestLh = computeLineHeightForFontSize(MIN_READABLE_PX, maxPx);
+      let fitsAtMin = false;
+
+      for (let iter = 0; iter < 9; iter++) {
+        const mid = Math.round(((low + high) / 2) * 2) / 2;
+        const lh = applyCandidate(mid);
+        if (content.scrollHeight <= availableHeight + 1) {
+          fitsAtMin = true;
+          bestPx = mid;
+          bestLh = lh;
+          low = mid + 0.5;
+        } else {
+          high = mid - 0.5;
+        }
+        if (low > high) break;
+      }
+
+      if (!fitsAtMin) {
+        chosenLh = applyCandidate(MIN_READABLE_PX);
+        const stillOverflows = content.scrollHeight > availableHeight + 2;
+        commitFit({
+          fontSizePx: MIN_READABLE_PX,
+          lineHeight: chosenLh,
+          needsFallbackScroll: stillOverflows,
+        });
+        return;
+      }
+
+      applyCandidate(bestPx);
+      commitFit({
+        fontSizePx: bestPx,
+        lineHeight: bestLh,
+        needsFallbackScroll: false,
       });
-      return;
+    } finally {
+      isMeasuringRef.current = false;
     }
-
-    applyCandidate(bestPx);
-    setFit({
-      fontSizePx: bestPx,
-      lineHeight: bestLh,
-      needsFallbackScroll: false,
-    });
-  }, [viewportRef, contentRef, preset]);
+  }, [viewportRef, contentRef, preset, commitFit]);
 
   useLayoutEffect(() => {
     measureAndFit();
@@ -140,17 +160,23 @@ export function useMushafPageFit(
 
   useEffect(() => {
     const viewport = viewportRef.current;
-    const content = contentRef.current;
     if (!viewport) return;
 
-    const handleResize = () => measureAndFit();
+    const handleResize = () => {
+      const w = viewport.clientWidth;
+      const h = viewport.clientHeight;
+      if (w !== lastViewportSizeRef.current.w || h !== lastViewportSizeRef.current.h) {
+        measureAndFit();
+      }
+    };
     window.addEventListener("resize", handleResize);
 
     let observer: ResizeObserver | null = null;
     if (typeof ResizeObserver !== "undefined") {
-      observer = new ResizeObserver(() => measureAndFit());
+      // Only observe the outer viewport container, never `content`, so font-size
+      // adjustments cannot trigger a ResizeObserver feedback loop.
+      observer = new ResizeObserver(handleResize);
       observer.observe(viewport);
-      if (content) observer.observe(content);
     }
 
     return () => {
@@ -158,7 +184,7 @@ export function useMushafPageFit(
       observer?.disconnect();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewportRef, contentRef, measureAndFit, ...deps]);
+  }, [viewportRef, measureAndFit, ...deps]);
 
   return fit;
 }
