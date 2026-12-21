@@ -70,7 +70,11 @@ export function useMushafPageFit(
     const content = contentRef.current;
     if (!viewport || !content) return;
 
-    const availableHeight = Math.max(0, viewport.clientHeight - 4);
+    const vpStyle = typeof getComputedStyle === "function" ? getComputedStyle(viewport) : null;
+    const padY = vpStyle
+      ? (parseFloat(vpStyle.paddingTop) || 0) + (parseFloat(vpStyle.paddingBottom) || 0)
+      : 0;
+    const availableHeight = Math.max(0, viewport.clientHeight - padY - 6);
     // Ignore transient tiny viewport heights during TWA cold-start transitions
     if (availableHeight < 200) return;
 
