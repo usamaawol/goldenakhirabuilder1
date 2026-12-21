@@ -70,12 +70,12 @@ export function useMushafPageFit(
     const content = contentRef.current;
     if (!viewport || !content) return;
 
-    const availableHeight = viewport.clientHeight;
+    const availableHeight = Math.max(0, viewport.clientHeight - 4);
     if (availableHeight <= 0) return;
 
     isMeasuringRef.current = true;
     try {
-      lastViewportSizeRef.current = { w: viewport.clientWidth, h: availableHeight };
+      lastViewportSizeRef.current = { w: viewport.clientWidth, h: viewport.clientHeight };
       const vw = typeof window !== "undefined" ? window.innerWidth : 390;
       const maxPx = vw >= 640 ? DESKTOP_MAX_PX[preset] : MOBILE_MAX_PX[preset];
 
@@ -143,6 +143,20 @@ export function useMushafPageFit(
       : 0;
     const timerId = window.setTimeout(() => measureAndFit(), 120);
     const lateTimerId = window.setTimeout(() => measureAndFit(), 500);
+    const overflowGuard1 = window.setTimeout(() => {
+      const vp = viewportRef.current;
+      const content = contentRef.current;
+      if (vp && content && content.scrollHeight > vp.clientHeight) {
+        measureAndFit();
+      }
+    }, 1200);
+    const overflowGuard2 = window.setTimeout(() => {
+      const vp = viewportRef.current;
+      const content = contentRef.current;
+      if (vp && content && content.scrollHeight > vp.clientHeight) {
+        measureAndFit();
+      }
+    }, 2500);
     let cancelled = false;
     if (typeof document !== "undefined" && document.fonts?.ready) {
       void document.fonts.ready.then(() => {
@@ -153,6 +167,8 @@ export function useMushafPageFit(
       cancelled = true;
       window.clearTimeout(timerId);
       window.clearTimeout(lateTimerId);
+      window.clearTimeout(overflowGuard1);
+      window.clearTimeout(overflowGuard2);
       if (rafId && typeof cancelAnimationFrame === "function") {
         cancelAnimationFrame(rafId);
       }
