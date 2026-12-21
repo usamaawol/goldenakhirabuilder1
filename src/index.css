@@ -253,6 +253,11 @@
 }
 
 /* Quran text colour inside the frame — warm dark ink against parchment */
+.mushaf-frame {
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+}
+
 .mushaf-frame .quran-page-text {
   color: #1A1008;
 }

@@ -921,7 +921,7 @@ export default function QuranReaderPage() {
                           }}
                           style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none" }}
                           className={cn(
-                            "inline cursor-pointer select-none touch-manipulation rounded px-0.5 transition-all duration-300",
+                            "inline cursor-pointer select-none touch-manipulation rounded px-0.5 transition-colors duration-200",
                             isActive && "ayah-active font-semibold shadow-[0_0_12px_rgba(139,30,36,0.12)]",
                             !isActive && isSelected && "bg-[#C8973A]/20 ring-2 ring-[#C8973A]/40",
                             isHighlighted && "bg-amber-500/20 underline underline-offset-8 decoration-amber-500/60",
