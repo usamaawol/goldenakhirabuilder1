@@ -34,7 +34,8 @@ function PageFitHarness({
       Object.defineProperty(el, "scrollHeight", {
         configurable: true,
         get: () => {
-          const raw = el.style.getPropertyValue("--mushaf-font-size");
+          const textEl = el.querySelector(".quran-page-text") as HTMLElement | null;
+          const raw = textEl?.style.fontSize;
           const px = raw ? parseFloat(raw) : 22;
           return scrollHeightForFont(px);
         },
@@ -47,6 +48,7 @@ function PageFitHarness({
   return (
     <div ref={attachViewport}>
       <div ref={attachContent}>
+        <div className="quran-page-text" />
         <span data-testid="fit-px">{fit.fontSizePx}</span>
         <span data-testid="fit-lh">{fit.lineHeight}</span>
         <span data-testid="fit-scroll">{String(fit.needsFallbackScroll)}</span>
@@ -75,16 +77,16 @@ describe("useMushafPageFit & 604-page boundaries", () => {
     expect(screen.getByTestId("fit-scroll").textContent).toBe("false");
   });
 
-  it("clamps at 11px minimum readable size and enables fallback scroll only when still overflowing", () => {
+  it("clamps at 12px minimum readable size and enables fallback scroll only when still overflowing", () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 360 });
     render(<PageFitHarness viewportHeight={240} scrollHeightForFont={(px) => px * 35} preset="lg" />);
 
-    expect(Number(screen.getByTestId("fit-px").textContent)).toBe(11);
+    expect(Number(screen.getByTestId("fit-px").textContent)).toBe(12);
     expect(screen.getByTestId("fit-scroll").textContent).toBe("true");
   });
 
   it("computes valid line-height ratios for Arabic diacritics", () => {
-    expect(computeLineHeightForFontSize(11, 22)).toBe(1.54);
+    expect(computeLineHeightForFontSize(12, 22)).toBe(1.54);
     expect(computeLineHeightForFontSize(22, 22)).toBe(1.9);
   });
 

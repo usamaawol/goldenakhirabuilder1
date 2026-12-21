@@ -865,8 +865,8 @@ export default function QuranReaderPage() {
                   <div
                     className="text-justify quran-text-shaping quran-page-text font-quran"
                     style={{
-                      fontSize: `var(--mushaf-font-size, ${fontSizePx}px)`,
-                      lineHeight: `var(--mushaf-line-height, ${lineHeight})`,
+                      fontSize: `${fontSizePx}px`,
+                      lineHeight,
                     }}
                     dir="rtl"
                   >
@@ -1095,6 +1095,8 @@ export default function QuranReaderPage() {
                   surahName={currentSurahName}
                   viewportRef={mushafViewportRef}
                   allowFallbackScroll={needsFallbackScroll}
+                  onTapNext={() => goToPage(currentPage + 1)}
+                  onTapPrev={() => goToPage(currentPage - 1)}
                   className={cn("flex-1 min-h-0", nightMode && "night-mode")}
                 >
                   <div ref={mushafContentRef} className="my-auto w-full">
@@ -1110,19 +1112,23 @@ export default function QuranReaderPage() {
                 </MushafFrame>
               </div>
 
-              {/* Page navigation bar below mushaf */}
-              <div className="flex items-center justify-between gap-2 mt-1.5 mb-0.5 px-2.5 sm:px-0 min-w-0 shrink-0">
+              {/* Page navigation bar below mushaf — RTL order: Prev on right, pages R→L, Next on left */}
+              <div
+                dir="rtl"
+                data-testid="mushaf-page-nav-bar"
+                className="flex items-center justify-between gap-2 mt-1.5 mb-0.5 px-2.5 sm:px-0 min-w-0 shrink-0"
+              >
                 <button
                   type="button"
                   onClick={() => goToPage(currentPage - 1)}
                   disabled={currentPage <= 1}
                   className="mushaf-nav-btn"
                 >
-                  {lang === "ar" ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
-                  <span>{lang === "ar" ? "التالية" : "Prev"}</span>
+                  <ChevronRight size={15} />
+                  <span>{lang === "ar" ? "السابقة" : "Prev"}</span>
                 </button>
 
-                <div className="flex items-center gap-1.5">
+                <div dir="rtl" className="flex items-center gap-1.5">
                   {[-2, -1, 0, 1, 2].map((offset) => {
                     const p = currentPage + offset;
                     if (p < 1 || p > 604) return null;
@@ -1150,8 +1156,8 @@ export default function QuranReaderPage() {
                   disabled={currentPage >= 604}
                   className="mushaf-nav-btn"
                 >
-                  <span>{lang === "ar" ? "السابقة" : "Next"}</span>
-                  {lang === "ar" ? <ChevronLeft size={15} /> : <ChevronRight size={15} />}
+                  <span>{lang === "ar" ? "التالية" : "Next"}</span>
+                  <ChevronLeft size={15} />
                 </button>
               </div>
 

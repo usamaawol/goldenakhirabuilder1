@@ -9,6 +9,8 @@ interface MushafFrameProps {
   className?: string;
   viewportRef?: React.RefObject<HTMLDivElement | null>;
   allowFallbackScroll?: boolean;
+  onTapNext?: () => void;
+  onTapPrev?: () => void;
 }
 
 const ARABIC_DIGITS = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"];
@@ -84,7 +86,8 @@ export default function MushafFrame({
   surahName,
   className,
   viewportRef,
-  allowFallbackScroll = false,
+  onTapNext,
+  onTapPrev,
 }: MushafFrameProps) {
   const juzLabel = getArabicJuzName(juzNumber);
   const surahLabel = formatSurahCartoucheName(surahName);
@@ -197,15 +200,47 @@ export default function MushafFrame({
         {/* Thin decorative rule below header */}
         <div className="mx-3 sm:mx-4 h-px bg-gradient-to-r from-transparent via-[#C8973A]/50 to-transparent" />
 
-        {/* ── Main Quran text area ── */}
+        {/* ── Main Quran text area (never clips text; scrolls only if a dense page exceeds readable min) ── */}
         <div
           ref={viewportRef}
           data-testid="mushaf-page-viewport"
-          className={cn(
-            "relative z-20 flex-1 min-h-0 px-2.5 sm:px-5 md:px-7 pt-1.5 sm:pt-3 pb-1.5 sm:pb-3 flex flex-col",
-            allowFallbackScroll ? "overflow-y-auto" : "overflow-hidden",
-          )}
+          onClick={(e) => {
+            if (!onTapNext && !onTapPrev) return;
+            const target = e.target as HTMLElement | null;
+            if (target?.closest("[data-testid^='ayah-'], button, a, input, textarea, [role='button']")) {
+              return;
+            }
+            const rect = e.currentTarget.getBoundingClientRect();
+            const isLeftHalf = e.clientX < rect.left + rect.width / 2;
+            if (isLeftHalf) onTapNext?.();
+            else onTapPrev?.();
+          }}
+          className="relative z-20 flex-1 min-h-0 px-2.5 sm:px-5 md:px-7 pt-1.5 sm:pt-3 pb-1.5 sm:pb-3 flex flex-col overflow-y-auto overscroll-contain"
         >
+          {onTapNext && (
+            <button
+              type="button"
+              data-testid="mushaf-tap-next-left"
+              aria-label="Next page"
+              onClick={(e) => {
+                e.stopPropagation();
+                onTapNext();
+              }}
+              className="fixed-edge-tap absolute inset-y-0 left-0 w-4 sm:w-6 z-30 bg-transparent focus:outline-none"
+            />
+          )}
+          {onTapPrev && (
+            <button
+              type="button"
+              data-testid="mushaf-tap-prev-right"
+              aria-label="Previous page"
+              onClick={(e) => {
+                e.stopPropagation();
+                onTapPrev();
+              }}
+              className="fixed-edge-tap absolute inset-y-0 right-0 w-4 sm:w-6 z-30 bg-transparent focus:outline-none"
+            />
+          )}
           {children}
         </div>
 

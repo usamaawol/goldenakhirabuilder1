@@ -16,7 +16,7 @@ const DESKTOP_MAX_PX: Record<MushafFontSizePreset, number> = {
   xl: 34,
 };
 
-const MIN_READABLE_PX = 11;
+const MIN_READABLE_PX = 12;
 
 export function computeLineHeightForFontSize(fontSizePx: number, maxPx: number): number {
   if (maxPx <= MIN_READABLE_PX) return 1.72;
@@ -82,8 +82,19 @@ export function useMushafPageFit(
 
       const applyCandidate = (px: number) => {
         const lh = computeLineHeightForFontSize(px, maxPx);
-        content.style.setProperty("--mushaf-font-size", `${px}px`);
-        content.style.setProperty("--mushaf-line-height", String(lh));
+        const textEls = content.querySelectorAll<HTMLElement>(".quran-page-text");
+        textEls.forEach((el) => {
+          el.style.fontSize = `${px}px`;
+          el.style.lineHeight = String(lh);
+        });
+        const headerEls = content.querySelectorAll<HTMLElement>(".mushaf-surah-header p");
+        headerEls.forEach((el) => {
+          el.style.fontSize = `${Math.max(13, Math.round(px * 0.92))}px`;
+        });
+        const bismillahEls = content.querySelectorAll<HTMLElement>(".mushaf-bismillah");
+        bismillahEls.forEach((el) => {
+          el.style.fontSize = `${Math.max(12, Math.round(px * 0.9))}px`;
+        });
         return lh;
       };
 

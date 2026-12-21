@@ -207,8 +207,8 @@ describe("QuranReaderPage & Golden Ahkira branding", () => {
     expect(parsed[0].target.sha256_cert_fingerprints[0]).toMatch(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
   });
 
-  it("locks pages mode to 100dvh viewport and navigates between Mushaf pages", async () => {
-    const { container } = render(
+  it("locks pages mode to 100dvh viewport, never hides overflow text, and supports RTL navigation", async () => {
+    render(
       <MemoryRouter initialEntries={["/quran"]}>
         <LanguageProvider>
           <QuranReaderPage />
@@ -218,18 +218,23 @@ describe("QuranReaderPage & Golden Ahkira branding", () => {
 
     const viewport = await screen.findByTestId("mushaf-page-viewport");
     expect(viewport).toBeInTheDocument();
+    expect(viewport.className).toContain("overflow-y-auto");
+    expect(viewport.className).not.toContain("overflow-hidden");
+    expect(screen.getByTestId("mushaf-page-nav-bar")).toHaveAttribute("dir", "rtl");
     const lockedRoot = viewport.closest('[class*="h-[100dvh]"]');
     expect(lockedRoot).not.toBeNull();
     expect(lockedRoot?.className).toContain("overflow-hidden");
     expect(screen.getByText(/PAGE 1\/604/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /Next/i }));
+    // Tapping left edge advances forward (Page 1 -> Page 2)
+    fireEvent.click(screen.getByTestId("mushaf-tap-next-left"));
     await waitFor(() => {
       expect(screen.getByText(/PAGE 2\/604/i)).toBeInTheDocument();
     });
     expect(await screen.findByTestId("ayah-2-1")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /Prev/i }));
+    // Tapping right edge goes backward (Page 2 -> Page 1)
+    fireEvent.click(screen.getByTestId("mushaf-tap-prev-right"));
     await waitFor(() => {
       expect(screen.getByText(/PAGE 1\/604/i)).toBeInTheDocument();
     });
