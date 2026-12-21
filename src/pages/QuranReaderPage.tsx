@@ -42,11 +42,14 @@ interface Surah {
 }
 
 type FontSize = "sm" | "md" | "lg" | "xl";
+// Font sizes tuned for optimal Mushaf readability on mobile-first screens.
+// The clamp lower-bound ensures comfortable reading even on 320 px wide phones.
+// Line-height is kept generous (2.2–2.5) to give diacritics enough vertical room.
 const FONT_SIZES: Record<FontSize, string> = {
-  sm: "font-quran text-[clamp(1.25rem,4.8vw,1.6rem)] leading-[2.2] md:text-2xl md:leading-[2.5]",
-  md: "font-quran text-[clamp(1.45rem,5.5vw,1.85rem)] leading-[2.3] md:text-3xl md:leading-[2.6]",
-  lg: "font-quran text-[clamp(1.65rem,6.2vw,2.15rem)] leading-[2.4] md:text-4xl md:leading-[2.7]",
-  xl: "font-quran text-[clamp(1.85rem,7vw,2.45rem)] leading-[2.5] md:text-5xl md:leading-[2.8]",
+  sm: "font-quran text-[clamp(1.3rem,5vw,1.65rem)] leading-[2.3] md:text-2xl md:leading-[2.4]",
+  md: "font-quran text-[clamp(1.55rem,5.8vw,1.95rem)] leading-[2.4] md:text-[1.9rem] md:leading-[2.55]",
+  lg: "font-quran text-[clamp(1.75rem,6.5vw,2.2rem)] leading-[2.5] md:text-[2.15rem] md:leading-[2.65]",
+  xl: "font-quran text-[clamp(1.95rem,7.5vw,2.5rem)] leading-[2.55] md:text-[2.4rem] md:leading-[2.7]",
 };
 
 const FONT_SIZE_LABELS: Record<FontSize, string> = {
@@ -102,6 +105,7 @@ export default function QuranReaderPage() {
 
   // ── Swipe & Continuous Audio / Last-Read / Long-Press ────────
   const touchStartX = useRef<number | null>(null);
+  const touchStartY = useRef<number | null>(null);
   const pendingAutoPlayNextPageRef = useRef(false);
   const restoredLastReadRef = useRef(false);
   const [audioPlayerOpen, setAudioPlayerOpen] = useState(false);
@@ -334,17 +338,24 @@ export default function QuranReaderPage() {
   // ── Swipe gesture on reading area ───────────────────────────
   const handleTouchStart = useCallback((e: TouchEvent<HTMLDivElement>) => {
     touchStartX.current = e.touches[0]?.clientX ?? null;
+    touchStartY.current = e.touches[0]?.clientY ?? null;
   }, []);
   const handleTouchEnd = useCallback((e: TouchEvent<HTMLDivElement>) => {
     if (longPressTriggeredKeyRef.current) {
       touchStartX.current = null;
+      touchStartY.current = null;
       return;
     }
-    if (touchStartX.current === null || browseMode !== "pages") return;
-    const delta = (e.changedTouches[0]?.clientX ?? 0) - touchStartX.current;
+    if (touchStartX.current === null || touchStartY.current === null || browseMode !== "pages") return;
+    const deltaX = (e.changedTouches[0]?.clientX ?? 0) - touchStartX.current;
+    const deltaY = Math.abs((e.changedTouches[0]?.clientY ?? 0) - touchStartY.current);
     touchStartX.current = null;
-    if (Math.abs(delta) < 50) return;
-    if (delta < 0) goToPage(currentPage + 1);
+    touchStartY.current = null;
+    // Require a horizontal swipe of ≥60 px that is more horizontal than vertical
+    // (ratio < 0.5 means horizontal intent). This prevents accidental navigation
+    // while the user is scrolling up/down through the page content.
+    if (Math.abs(deltaX) < 60 || deltaY > Math.abs(deltaX) * 0.6) return;
+    if (deltaX < 0) goToPage(currentPage + 1);
     else goToPage(currentPage - 1);
   }, [browseMode, currentPage, goToPage]);
 
@@ -622,6 +633,9 @@ export default function QuranReaderPage() {
     <div
       className={cn(
         "min-h-[100dvh] w-full overflow-x-hidden flex flex-col bg-background text-foreground transition-colors",
+        // In page-reading mode give the outer canvas a warm neutral tone
+        // so the parchment frame stands out as the visual focus.
+        browseMode === "pages" && "bg-[#EDE8DF] dark:bg-[#111010]",
         browseMode === "pages" ? "pb-[calc(0.75rem+env(safe-area-inset-bottom))]" : "pb-10",
         nightMode && "dark"
       )}
@@ -650,7 +664,12 @@ export default function QuranReaderPage() {
               type="button"
               onClick={() => navigate("/")}
               aria-label={t.home || "Home"}
-              className="md:hidden w-9 h-9 rounded-2xl bg-card border border-border flex items-center justify-center text-foreground hover:bg-secondary transition-colors"
+              className={cn(
+                "md:hidden w-9 h-9 rounded-xl flex items-center justify-center transition-colors",
+                browseMode === "pages"
+                  ? "bg-[#103C32] border border-[#C8973A]/60 text-[#C8973A]"
+                  : "bg-card border border-border text-foreground hover:bg-secondary"
+              )}
             >
               <Home size={17} />
             </button>
@@ -658,12 +677,20 @@ export default function QuranReaderPage() {
               type="button"
               onClick={() => setIsSidebarOpen(true)}
               aria-label={lang === "ar" ? "فتح قائمة القرآن" : "Open Quran menu"}
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-card border border-border flex items-center justify-center text-foreground hover:bg-secondary transition-colors"
+              className={cn(
+                "w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center transition-colors",
+                browseMode === "pages"
+                  ? "bg-[#103C32] border border-[#C8973A]/60 text-[#C8973A]"
+                  : "bg-card border border-border text-foreground hover:bg-secondary"
+              )}
             >
               <Menu size={18} />
             </button>
             <div>
-              <h1 className="text-base font-bold text-foreground">
+              <h1 className={cn(
+                "text-base font-bold",
+                browseMode === "pages" ? "text-[#103C32] dark:text-[#D4A843]" : "text-foreground"
+              )}>
                 {browseMode === "pages" ? currentSurahName || (t.quranReader || "Quran Reader")
                   : browseMode === "surah" ? (t.surah || "Surah")
                     : browseMode === "juz" ? (t.juz || "Juz")
@@ -674,8 +701,8 @@ export default function QuranReaderPage() {
                               : (t.settings || "Settings")}
               </h1>
               {browseMode === "pages" && (
-                <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
-                  {lang === "ar" ? "جزء" : "Juz"} {currentJuz} · {lang === "ar" ? "صفحة" : "Page"} {currentPage}/604
+                <p className="text-[10px] font-bold text-[#103C32]/60 dark:text-[#C8973A]/70 uppercase tracking-widest">
+                  {lang === "ar" ? "جزء" : "JUZ"} {currentJuz} · {lang === "ar" ? "صفحة" : "PAGE"} {currentPage}/604
                 </p>
               )}
             </div>
@@ -708,7 +735,7 @@ export default function QuranReaderPage() {
                 }}
                 aria-label={t.note || "Note"}
                 title={t.note || "Note"}
-                className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-card border border-border flex items-center justify-center text-muted-foreground hover:text-primary transition-colors"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#103C32] border border-[#C8973A]/60 flex items-center justify-center text-[#C8973A] hover:bg-[#1A5444] transition-colors"
               >
                 <StickyNote size={18} />
               </button>
@@ -719,7 +746,7 @@ export default function QuranReaderPage() {
                 type="button"
                 onClick={() => setShowSearch(!showSearch)}
                 aria-label={t.search || "Search"}
-                className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-card border border-border flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#103C32] border border-[#C8973A]/60 flex items-center justify-center text-[#C8973A] hover:bg-[#1A5444] transition-colors"
               >
                 <Search size={18} />
               </button>
@@ -730,7 +757,7 @@ export default function QuranReaderPage() {
                 type="button"
                 onClick={() => setBrowseMode("settings")}
                 aria-label={t.settings || "Settings"}
-                className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-card border border-border flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#103C32] border border-[#C8973A]/60 flex items-center justify-center text-[#C8973A] hover:bg-[#1A5444] transition-colors"
               >
                 <SettingsIcon size={18} />
               </button>
@@ -787,17 +814,14 @@ export default function QuranReaderPage() {
               {groups.map((group) => (
                 <div key={`${group.surahId}-${group.verses[0]?.ayah}`}>
                   {group.verses[0]?.ayah === 1 && (
-                    <div className="mb-6 text-center" dir="rtl">
-                      <div
-                        className="mx-auto my-4 py-3 px-8 rounded-2xl border-2 border-[#103C32] dark:border-gold-premium/50 bg-[#F5EEDC] dark:bg-[#1E1C16] shadow-md flex items-center justify-center relative overflow-hidden group"
-                      >
-                        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-[#D5B66D]/10 to-transparent transform -translate-x-full group-hover:translate-x-full transition-transform duration-1000" />
-                        <p className="font-quran text-2xl sm:text-3xl font-bold text-[#103C32] dark:text-gold-premium drop-shadow-sm">
+                    <div className="mb-5 text-center" dir="rtl">
+                      <div className="mushaf-surah-header mx-auto my-3 py-2.5 px-6 rounded-xl flex items-center justify-center">
+                        <p className="font-quran text-xl sm:text-2xl font-bold leading-none">
                           {formatSurahCartoucheName(group.surahName)}
                         </p>
                       </div>
                       {group.surahId !== 1 && group.surahId !== 9 && (
-                        <p className="text-foreground font-quran text-3xl sm:text-4xl mt-6 mb-4 leading-loose drop-shadow-sm opacity-90">
+                        <p className="mushaf-bismillah font-quran text-[clamp(1.4rem,5.5vw,1.85rem)] mt-5 mb-3 leading-loose">
                           بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ
                         </p>
                       )}
@@ -806,7 +830,7 @@ export default function QuranReaderPage() {
 
                   <div
                     className={cn(
-                      "text-justify dark:text-[#F4EFE4] quran-text-shaping",
+                      "text-justify quran-text-shaping quran-page-text",
                       FONT_SIZES[fontSize],
                     )}
                     dir="rtl"
@@ -862,21 +886,18 @@ export default function QuranReaderPage() {
                           }}
                           style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none" }}
                           className={cn(
-                            "inline cursor-pointer select-none touch-manipulation rounded-lg px-1 transition-all duration-300",
-                            isActive && "bg-[#103C32]/10 text-[#103C32] dark:bg-primary/25 dark:text-primary font-bold shadow-[0_0_20px_rgba(16,60,50,0.1)]",
-                            !isActive && isSelected && "bg-gold-premium/20 ring-2 ring-gold-premium/45",
+                            "inline cursor-pointer select-none touch-manipulation rounded px-0.5 transition-all duration-300",
+                            isActive && "ayah-active font-semibold shadow-[0_0_12px_rgba(139,30,36,0.12)]",
+                            !isActive && isSelected && "bg-[#C8973A]/20 ring-2 ring-[#C8973A]/40",
                             isHighlighted && "bg-amber-500/20 underline underline-offset-8 decoration-amber-500/60",
                           )}
                         >
                           {v.text}{" "}
                           <span
                             className={cn(
-                              "inline-flex items-center justify-center align-middle mx-1 font-quran text-[0.85em] select-none relative",
-                              isActive
-                                ? "text-[#103C32] dark:text-primary font-bold"
-                                : isBookmarked
-                                  ? "text-amber-600 dark:text-amber-400 font-bold"
-                                  : "text-[#103C32]/80 dark:text-gold-premium",
+                              "inline-flex items-center justify-center align-middle mx-1 font-quran text-[0.85em] select-none relative ayah-number",
+                              isActive && "font-bold opacity-80",
+                              isBookmarked && "text-amber-600 dark:text-amber-400 font-bold",
                             )}
                             title={`${group.transliteration} ${v.ayah}${isBookmarked ? " ★" : ""}${hasNote ? " ✎" : ""}`}
                           >
@@ -1054,49 +1075,47 @@ export default function QuranReaderPage() {
               </div>
 
               {/* Page navigation bar below mushaf */}
-              <div className="flex items-center justify-between gap-2 mt-2.5 mb-1 px-2.5 sm:px-0 min-w-0">
+              <div className="flex items-center justify-between gap-2 mt-3 mb-1 px-2.5 sm:px-0 min-w-0">
                 <button
+                  type="button"
                   onClick={() => goToPage(currentPage - 1)}
                   disabled={currentPage <= 1}
-                  className="flex items-center gap-1 px-3 sm:px-4 py-2 rounded-2xl bg-card border border-border text-foreground disabled:opacity-30 hover:bg-secondary transition-colors active:scale-95 shrink-0"
+                  className="mushaf-nav-btn"
                 >
-                  {lang === "ar" ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
-                  <span className="text-xs font-bold">{lang === "ar" ? "التالية" : "Prev"}</span>
+                  {lang === "ar" ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
+                  <span>{lang === "ar" ? "التالية" : "Prev"}</span>
                 </button>
 
-                <div className="flex items-center gap-2">
-                  <div className="text-center">
-                    <p className="text-xs font-bold text-muted-foreground">{lang === "ar" ? "ص" : "P"} {currentPage}</p>
-                    <div className="flex items-center gap-1 mt-0.5">
-                      {[-2, -1, 0, 1, 2].map((offset) => {
-                        const p = currentPage + offset;
-                        if (p < 1 || p > 604) return null;
-                        return (
-                          <button
-                            key={p}
-                            onClick={() => goToPage(p)}
-                            className={cn(
-                              "w-6 h-6 rounded-lg text-[9px] font-bold transition-all",
-                              p === currentPage
-                                ? "bg-primary text-primary-foreground scale-110"
-                                : "bg-secondary text-muted-foreground hover:bg-muted"
-                            )}
-                          >
-                            {p}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                <div className="flex items-center gap-1.5">
+                  {[-2, -1, 0, 1, 2].map((offset) => {
+                    const p = currentPage + offset;
+                    if (p < 1 || p > 604) return null;
+                    return (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => goToPage(p)}
+                        className={cn(
+                          "mushaf-page-pill",
+                          p === currentPage
+                            ? "mushaf-page-pill-active"
+                            : "mushaf-page-pill-inactive"
+                        )}
+                      >
+                        {p}
+                      </button>
+                    );
+                  })}
                 </div>
 
                 <button
+                  type="button"
                   onClick={() => goToPage(currentPage + 1)}
                   disabled={currentPage >= 604}
-                  className="flex items-center gap-1 px-3 sm:px-4 py-2 rounded-2xl bg-card border border-border text-foreground disabled:opacity-30 hover:bg-secondary transition-colors active:scale-95 shrink-0"
+                  className="mushaf-nav-btn"
                 >
-                  <span className="text-xs font-bold">{lang === "ar" ? "السابقة" : "Next"}</span>
-                  {lang === "ar" ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
+                  <span>{lang === "ar" ? "السابقة" : "Next"}</span>
+                  {lang === "ar" ? <ChevronLeft size={15} /> : <ChevronRight size={15} />}
                 </button>
               </div>
 

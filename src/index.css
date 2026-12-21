@@ -216,3 +216,174 @@
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   Mushaf Frame — premium digital Mushaf visual system
+   ═══════════════════════════════════════════════════════════════ */
+
+/* Cartouche pill in the header of MushafFrame */
+.mushaf-cartouche {
+  background: linear-gradient(135deg, #103C32 0%, #1A5444 100%);
+  border: 1.5px solid #C8973A;
+  box-shadow:
+    0 2px 6px rgba(16, 60, 50, 0.35),
+    inset 0 1px 0 rgba(200, 151, 58, 0.25);
+}
+
+.dark .mushaf-cartouche {
+  background: linear-gradient(135deg, #1A1210 0%, #251A14 100%);
+  border-color: #A87830;
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(168, 120, 48, 0.2);
+}
+
+/* Page number badge at the bottom of MushafFrame */
+.mushaf-page-number {
+  background: linear-gradient(135deg, #103C32 0%, #1A5444 100%);
+  border: 1.5px solid #C8973A;
+  box-shadow:
+    0 2px 8px rgba(16, 60, 50, 0.3),
+    inset 0 1px 0 rgba(200, 151, 58, 0.2);
+}
+
+.dark .mushaf-page-number {
+  background: linear-gradient(135deg, #1A1210 0%, #251A14 100%);
+  border-color: #A87830;
+}
+
+/* Quran text colour inside the frame — warm dark ink against parchment */
+.mushaf-frame .quran-page-text {
+  color: #1A1008;
+}
+
+.dark .mushaf-frame .quran-page-text {
+  color: #EDE4D0;
+}
+
+/* Ayah number ornament colour on parchment */
+.mushaf-frame .ayah-number {
+  color: #8B1E24;
+}
+
+.dark .mushaf-frame .ayah-number {
+  color: #C8973A;
+}
+
+/* Active ayah highlight tuned for parchment background */
+.mushaf-frame .ayah-active {
+  background-color: rgba(139, 30, 36, 0.10);
+  color: #6B1218;
+  border-radius: 4px;
+}
+
+.dark .mushaf-frame .ayah-active {
+  background-color: rgba(200, 151, 58, 0.18);
+  color: #D4A843;
+}
+
+/* Quran text typography settings */
+.quran-text-shaping {
+  font-feature-settings: "cv01", "cv02", "cv03", "cv04", "cv05", "ss01", "ss03", "ss07";
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  word-spacing: 0.18em;
+  letter-spacing: 0.01em;
+}
+
+/* Bismillah on first ayah of each surah */
+.mushaf-bismillah {
+  color: #8B1E24;
+  text-align: center;
+}
+
+.dark .mushaf-bismillah {
+  color: #C8973A;
+}
+
+/* Surah header banner inside the page */
+.mushaf-surah-header {
+  background: linear-gradient(135deg, #103C32 0%, #1A5444 60%, #103C32 100%);
+  border: 1.5px solid #C8973A;
+  color: #C8973A;
+  box-shadow:
+    0 3px 12px rgba(16, 60, 50, 0.3),
+    inset 0 1px 0 rgba(200, 151, 58, 0.2);
+}
+
+.dark .mushaf-surah-header {
+  background: linear-gradient(135deg, #1A1210 0%, #251A14 60%, #1A1210 100%);
+  border-color: #A87830;
+  color: #D4A843;
+}
+
+/* Page navigation bar */
+.mushaf-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.5rem 0.875rem;
+  border-radius: 0.75rem;
+  border: 1.5px solid #C8973A;
+  background: linear-gradient(135deg, #103C32 0%, #1A5444 100%);
+  color: #C8973A;
+  font-size: 0.75rem;
+  font-weight: 700;
+  transition: opacity 0.15s, transform 0.1s;
+  cursor: pointer;
+}
+
+.mushaf-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.mushaf-nav-btn:not(:disabled):active {
+  transform: scale(0.95);
+}
+
+.dark .mushaf-nav-btn {
+  background: linear-gradient(135deg, #1A1210 0%, #251A14 100%);
+  border-color: #A87830;
+  color: #D4A843;
+}
+
+/* Page number pill in the navigation bar */
+.mushaf-page-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  height: 2rem;
+  border-radius: 0.5rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  transition: all 0.15s;
+  cursor: pointer;
+}
+
+.mushaf-page-pill-active {
+  background: linear-gradient(135deg, #103C32, #1A5444);
+  color: #C8973A;
+  border: 1.5px solid #C8973A;
+  transform: scale(1.1);
+}
+
+.mushaf-page-pill-inactive {
+  background: rgba(16, 60, 50, 0.08);
+  color: #103C32;
+  border: 1px solid rgba(16, 60, 50, 0.15);
+}
+
+.dark .mushaf-page-pill-inactive {
+  background: rgba(200, 151, 58, 0.08);
+  color: #D4A843;
+  border-color: rgba(200, 151, 58, 0.15);
+}
+
+.dark .mushaf-page-pill-active {
+  background: linear-gradient(135deg, #1A1210, #2A1E10);
+  color: #D4A843;
+  border-color: #A87830;
+}

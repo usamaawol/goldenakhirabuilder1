@@ -62,6 +62,19 @@ export function formatSurahCartoucheName(surahName?: string): string {
   return trimmed.startsWith("سورة") ? trimmed : `سورة ${trimmed}`;
 }
 
+/**
+ * SVG cross-hatch tile used as the outer border pattern,
+ * matching the geometric lattice border in the reference image.
+ * Rendered as an inline data URI so there is no network request.
+ */
+const LATTICE_PATTERN_SVG = `<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12'>
+  <rect width='12' height='12' fill='none'/>
+  <line x1='0' y1='0' x2='12' y2='12' stroke='%23C8973A' stroke-width='1.1' opacity='0.65'/>
+  <line x1='12' y1='0' x2='0' y2='12' stroke='%23C8973A' stroke-width='1.1' opacity='0.65'/>
+  <rect x='4' y='4' width='4' height='4' fill='%23C8973A' opacity='0.18'/>
+</svg>`;
+const LATTICE_DATA_URI = `url("data:image/svg+xml,${LATTICE_PATTERN_SVG}")`;
+
 export default function MushafFrame({
   children,
   pageNumber,
@@ -76,64 +89,127 @@ export default function MushafFrame({
   return (
     <div
       className={cn(
-        "relative w-full rounded-2xl bg-[#FDFBF7] dark:bg-[#0B0B0D] shadow-[0_20px_50px_-12px_rgba(0,0,0,0.15)] p-1 sm:p-4 transition-all duration-500 flex flex-col",
+        // Outer shell: warm parchment background, strong shadow for depth
+        "mushaf-frame relative w-full flex flex-col",
+        "rounded-xl sm:rounded-2xl overflow-hidden",
+        // Light mode: cream parchment
+        "bg-[#F5EDD6]",
+        // Dark mode: deep warm dark
+        "dark:bg-[#1A1612]",
+        "shadow-[0_8px_32px_-6px_rgba(100,60,10,0.28),0_2px_8px_-2px_rgba(100,60,10,0.15)]",
+        "dark:shadow-[0_8px_40px_-8px_rgba(0,0,0,0.7)]",
         className,
       )}
     >
-      {/* Traditional Ornate Border Container */}
-      <div className="relative flex-1 flex flex-col rounded-xl p-2 sm:p-5 border-[3px] border-[#103C32] dark:border-gold-premium/40 bg-[#FCF8EE] dark:bg-[#111113]">
-        
-        {/* The Ornate Patterns (Corner Ornaments) */}
-        <div className="absolute top-0 left-0 w-12 h-12 border-t-[3px] border-l-[3px] border-[#D5B66D] rounded-tl-lg pointer-events-none z-20" />
-        <div className="absolute top-0 right-0 w-12 h-12 border-t-[3px] border-r-[3px] border-[#D5B66D] rounded-tr-lg pointer-events-none z-20" />
-        <div className="absolute bottom-0 left-0 w-12 h-12 border-b-[3px] border-l-[3px] border-[#D5B66D] rounded-bl-lg pointer-events-none z-20" />
-        <div className="absolute bottom-0 right-0 w-12 h-12 border-b-[3px] border-r-[3px] border-[#D5B66D] rounded-br-lg pointer-events-none z-20" />
+      {/*
+        ── Layered border system ──────────────────────────────────────
+        Layer 1 (outermost): dark crimson/maroon band — 10px
+        Layer 2: narrow gold separator line — 3px
+        Layer 3: geometric lattice pattern band — ~24px
+        Layer 4: narrow gold separator line — 3px
+        Layer 5: inner content area
+      */}
 
-        {/* Top Header Cartouches */}
+      {/* Outer crimson band */}
+      <div className="absolute inset-0 rounded-xl sm:rounded-2xl border-[8px] sm:border-[10px] border-[#8B1E24] dark:border-[#5A1218] pointer-events-none z-10" />
+
+      {/* Gold separator (outer) */}
+      <div className="absolute inset-[8px] sm:inset-[10px] rounded-lg border-[2.5px] sm:border-[3px] border-[#C8973A] dark:border-[#A87830] pointer-events-none z-10" />
+
+      {/* Geometric lattice band */}
+      <div
+        className="absolute inset-[11px] sm:inset-[13px] rounded-md pointer-events-none z-10"
+        style={{
+          backgroundImage: LATTICE_DATA_URI,
+          backgroundSize: "12px 12px",
+          border: "18px solid transparent",
+          backgroundClip: "padding-box",
+        }}
+      >
+        {/* This creates the lattice band by using an inset shadow to show the parchment inside */}
+        <div
+          className="absolute inset-0 rounded-sm pointer-events-none"
+          style={{
+            boxShadow: "inset 0 0 0 18px transparent",
+          }}
+        />
+      </div>
+
+      {/* Gold separator (inner) */}
+      <div className="absolute inset-[29px] sm:inset-[33px] rounded-sm border-[2.5px] sm:border-[3px] border-[#C8973A] dark:border-[#A87830] pointer-events-none z-10" />
+
+      {/* Inner parchment page — all actual content lives here */}
+      <div
+        className="relative z-20 m-[32px] sm:m-[37px] rounded-sm flex flex-col"
+        style={{
+          backgroundColor: "#FAF3E0",
+          // Subtle vertical gradient for parchment depth
+          backgroundImage:
+            "linear-gradient(180deg, #FAF3E0 0%, #F7EDD5 60%, #F5E9CC 100%)",
+        }}
+      >
+        {/* Faint noise texture overlay for paper feel */}
+        <div
+          className="absolute inset-0 pointer-events-none opacity-[0.045] rounded-sm"
+          style={{
+            backgroundImage:
+              "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E\")",
+            backgroundRepeat: "repeat",
+          }}
+        />
+
+        {/* Dark mode overlay */}
+        <div className="absolute inset-0 dark:bg-[#1A1612]/90 pointer-events-none rounded-sm" />
+
+        {/* ── Top cartouche row ── */}
         <div
           dir="rtl"
-          className="relative z-30 flex items-center justify-between gap-4 px-2 -mt-6 sm:-mt-9 mb-4"
+          className="relative z-30 flex items-stretch justify-between gap-2 sm:gap-3 px-2 sm:px-3 pt-2.5 sm:pt-3 pb-2 sm:pb-2.5"
         >
-          {/* Juz Label */}
-          <div className="relative px-5 py-1.5 bg-[#103C32] rounded-full border-2 border-[#D5B66D] shadow-lg transform hover:scale-105 transition-transform duration-300">
-            <div className="absolute -inset-1 border border-[#D5B66D]/30 rounded-full" />
-            <span className="font-quran text-sm sm:text-base font-bold text-[#D5B66D] drop-shadow-sm whitespace-nowrap">
+          {/* Juz cartouche */}
+          <div className="mushaf-cartouche flex-1 min-w-0 flex items-center justify-center px-2 py-1.5 sm:py-2 rounded-sm">
+            <span className="font-quran text-[0.65rem] sm:text-[0.75rem] font-bold text-[#C8973A] dark:text-[#D4A843] whitespace-nowrap leading-none tracking-wide">
               {juzLabel}
             </span>
           </div>
 
-          {/* Surah Label */}
-          <div className="relative px-5 py-1.5 bg-[#103C32] rounded-full border-2 border-[#D5B66D] shadow-lg transform hover:scale-105 transition-transform duration-300">
-            <div className="absolute -inset-1 border border-[#D5B66D]/30 rounded-full" />
-            <span className="font-quran text-sm sm:text-base font-bold text-[#D5B66D] drop-shadow-sm whitespace-nowrap">
+          {/* Centre ornament */}
+          <div className="flex items-center justify-center shrink-0 select-none" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 22 22" fill="none" className="opacity-60 dark:opacity-40">
+              <circle cx="11" cy="11" r="4" fill="#C8973A"/>
+              <circle cx="11" cy="11" r="7" fill="none" stroke="#C8973A" strokeWidth="1"/>
+              <circle cx="11" cy="11" r="10" fill="none" stroke="#C8973A" strokeWidth="0.5" strokeDasharray="2 2"/>
+            </svg>
+          </div>
+
+          {/* Surah cartouche */}
+          <div className="mushaf-cartouche flex-1 min-w-0 flex items-center justify-center px-2 py-1.5 sm:py-2 rounded-sm">
+            <span className="font-quran text-[0.65rem] sm:text-[0.75rem] font-bold text-[#C8973A] dark:text-[#D4A843] whitespace-nowrap leading-none tracking-wide">
               {surahLabel}
             </span>
           </div>
         </div>
 
-        {/* Main Mushaf Page Content Area */}
-        <div className="relative flex-1 flex flex-col rounded-lg bg-[#FCF8EE] dark:bg-[#151518] border border-[#D5B66D]/30 shadow-[inset_0_2px_10px_rgba(0,0,0,0.05)] px-3 py-6 sm:px-10 sm:py-10 min-h-[500px]">
-          {/* Subtle Background Pattern */}
-          <div className="absolute inset-0 opacity-[0.03] pointer-events-none bg-[url('https://www.transparenttextures.com/patterns/papyros.png')]" />
-          
-          <div className="relative z-10 flex-1">
-            {children}
-          </div>
+        {/* Thin decorative rule below header */}
+        <div className="mx-3 sm:mx-4 h-px bg-gradient-to-r from-transparent via-[#C8973A]/50 to-transparent" />
+
+        {/* ── Main Quran text area ── */}
+        <div className="relative z-20 flex-1 px-3 sm:px-6 md:px-8 pt-3 sm:pt-5 pb-3 sm:pb-5 min-h-0">
+          {children}
         </div>
 
-        {/* Bottom Page Number */}
-        <div className="relative z-30 flex items-center justify-center -mb-6 sm:-mb-8 mt-4">
-          <div className="relative min-w-[4rem] h-10 flex items-center justify-center bg-[#103C32] rounded-full border-2 border-[#D5B66D] shadow-lg transform hover:scale-110 transition-transform duration-300">
-             <div className="absolute -inset-1 border border-[#D5B66D]/30 rounded-full" />
-             <span className="font-quran text-lg font-bold text-[#D5B66D]">
-               {pageLabel}
-             </span>
+        {/* Thin decorative rule above footer */}
+        <div className="mx-3 sm:mx-4 h-px bg-gradient-to-r from-transparent via-[#C8973A]/50 to-transparent" />
+
+        {/* ── Bottom page number ── */}
+        <div className="relative z-30 flex items-center justify-center py-2 sm:py-3">
+          <div className="mushaf-page-number flex items-center justify-center min-w-[2.4rem] sm:min-w-[2.8rem] h-7 sm:h-8 px-3 rounded-sm">
+            <span className="font-quran text-sm sm:text-base font-bold text-[#C8973A] dark:text-[#D4A843] leading-none">
+              {pageLabel}
+            </span>
           </div>
         </div>
       </div>
-
-      {/* Outer Glow Effect */}
-      <div className="absolute -inset-1 bg-gradient-to-b from-[#D5B66D]/10 to-transparent rounded-3xl blur-2xl -z-10 pointer-events-none" />
     </div>
   );
 }
