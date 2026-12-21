@@ -19,10 +19,10 @@ const DESKTOP_MAX_PX: Record<MushafFontSizePreset, number> = {
 const MIN_READABLE_PX = 11;
 
 export function computeLineHeightForFontSize(fontSizePx: number, maxPx: number): number {
-  if (maxPx <= MIN_READABLE_PX) return 1.85;
+  if (maxPx <= MIN_READABLE_PX) return 1.72;
   const ratio = Math.max(0, Math.min(1, (fontSizePx - MIN_READABLE_PX) / (maxPx - MIN_READABLE_PX)));
-  // Keep line-height comfortable for Arabic diacritics while fitting dense 15-line Mushaf pages
-  return Number((1.68 + ratio * 0.48).toFixed(2));
+  // Tuned for Scheherazade New: generous diacritic clearance without excessive line gaps
+  return Number((1.54 + ratio * 0.36).toFixed(2));
 }
 
 export interface MushafPageFitResult {
@@ -71,7 +71,8 @@ export function useMushafPageFit(
     if (!viewport || !content) return;
 
     const availableHeight = Math.max(0, viewport.clientHeight - 4);
-    if (availableHeight <= 0) return;
+    // Ignore transient tiny viewport heights during TWA cold-start transitions
+    if (availableHeight < 200) return;
 
     isMeasuringRef.current = true;
     try {
@@ -142,33 +143,36 @@ export function useMushafPageFit(
       ? requestAnimationFrame(() => measureAndFit())
       : 0;
     const timerId = window.setTimeout(() => measureAndFit(), 120);
-    const lateTimerId = window.setTimeout(() => measureAndFit(), 500);
-    const overflowGuard1 = window.setTimeout(() => {
-      const vp = viewportRef.current;
-      const content = contentRef.current;
-      if (vp && content && content.scrollHeight > vp.clientHeight) {
-        measureAndFit();
-      }
-    }, 1200);
-    const overflowGuard2 = window.setTimeout(() => {
-      const vp = viewportRef.current;
-      const content = contentRef.current;
-      if (vp && content && content.scrollHeight > vp.clientHeight) {
-        measureAndFit();
-      }
-    }, 2500);
     let cancelled = false;
-    if (typeof document !== "undefined" && document.fonts?.ready) {
-      void document.fonts.ready.then(() => {
+    let fontPollTimer = 0;
+    let fontPollAttempts = 0;
+
+    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
+    if (fonts?.ready) {
+      void fonts.ready.then(() => {
         if (!cancelled) measureAndFit();
       });
     }
+
+    const waitForQuranFont = () => {
+      if (cancelled || !fonts?.check) return;
+      if (fonts.check('16px "Scheherazade New"')) {
+        measureAndFit();
+        return;
+      }
+      if (fontPollAttempts < 20) {
+        fontPollAttempts += 1;
+        fontPollTimer = window.setTimeout(waitForQuranFont, 150);
+      }
+    };
+    if (fonts?.check && !fonts.check('16px "Scheherazade New"')) {
+      fontPollTimer = window.setTimeout(waitForQuranFont, 150);
+    }
+
     return () => {
       cancelled = true;
       window.clearTimeout(timerId);
-      window.clearTimeout(lateTimerId);
-      window.clearTimeout(overflowGuard1);
-      window.clearTimeout(overflowGuard2);
+      window.clearTimeout(fontPollTimer);
       if (rafId && typeof cancelAnimationFrame === "function") {
         cancelAnimationFrame(rafId);
       }

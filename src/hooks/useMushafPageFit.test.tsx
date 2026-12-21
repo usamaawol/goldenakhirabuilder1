@@ -84,8 +84,8 @@ describe("useMushafPageFit & 604-page boundaries", () => {
   });
 
   it("computes valid line-height ratios for Arabic diacritics", () => {
-    expect(computeLineHeightForFontSize(11, 22)).toBe(1.68);
-    expect(computeLineHeightForFontSize(22, 22)).toBe(2.16);
+    expect(computeLineHeightForFontSize(11, 22)).toBe(1.54);
+    expect(computeLineHeightForFontSize(22, 22)).toBe(1.9);
   });
 
   it("preserves authentic 604-page Madinah Mushaf boundaries", () => {
