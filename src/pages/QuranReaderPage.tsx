@@ -34,6 +34,7 @@ import { cn } from "@/lib/utils";
 import QuranSidebar, { type QuranBrowseMode } from "@/components/QuranSidebar";
 import MushafFrame, { formatSurahCartoucheName, toArabicDigits } from "@/components/MushafFrame";
 import QuranBottomControls from "@/components/QuranBottomControls";
+import { useMushafPageFit } from "@/hooks/useMushafPageFit";
 
 interface Verse { id: number; text: string; }
 interface Surah {
@@ -112,6 +113,8 @@ export default function QuranReaderPage() {
   const longPressTimerRef = useRef<number | null>(null);
   const longPressStartRef = useRef<{ x: number; y: number } | null>(null);
   const longPressTriggeredKeyRef = useRef<string | null>(null);
+  const mushafViewportRef = useRef<HTMLDivElement | null>(null);
+  const mushafContentRef = useRef<HTMLDivElement | null>(null);
 
   // ── Load Quran text ──────────────────────────────────────────
   useEffect(() => {
@@ -150,6 +153,13 @@ export default function QuranReaderPage() {
     if (modeParam === "downloads") {
       restoredLastReadRef.current = true;
       setBrowseMode("downloads");
+      return;
+    }
+    const pageParam = Number(searchParams.get("page"));
+    if (Number.isFinite(pageParam) && pageParam >= 1 && pageParam <= 604) {
+      restoredLastReadRef.current = true;
+      setCurrentPage(Math.floor(pageParam));
+      setBrowseMode("pages");
       return;
     }
     const surahParam = Number(searchParams.get("surah"));
@@ -376,6 +386,21 @@ export default function QuranReaderPage() {
   }, [quranData]);
 
   const surahGroups = useMemo(() => buildPageData(currentPage).groups, [buildPageData, currentPage]);
+
+  const {
+    fontSizePx,
+    lineHeight,
+    needsFallbackScroll,
+  } = useMushafPageFit(mushafViewportRef, mushafContentRef, fontSize, [
+    loading,
+    currentPage,
+    browseMode,
+    surahGroups.length,
+    audioPlayerOpen,
+    Boolean(selectedAyah),
+    Boolean(noteEditor),
+    showSearch,
+  ]);
 
   const bookmarkSet = useMemo(() => new Set(bookmarks.map((b) => `${b.surahId}:${b.ayah}`)), [bookmarks]);
   const noteMap = useMemo(() => new Map(notes.map((n) => [`${n.surahId}:${n.ayah}`, n])), [notes]);
@@ -632,11 +657,10 @@ export default function QuranReaderPage() {
   return (
     <div
       className={cn(
-        "min-h-[100dvh] w-full overflow-x-hidden flex flex-col bg-background text-foreground transition-colors",
-        // In page-reading mode give the outer canvas a warm neutral tone
-        // so the parchment frame stands out as the visual focus.
-        browseMode === "pages" && "bg-[#EDE8DF] dark:bg-[#111010]",
-        browseMode === "pages" ? "pb-[calc(0.75rem+env(safe-area-inset-bottom))]" : "pb-10",
+        "w-full overflow-x-hidden flex flex-col bg-background text-foreground transition-colors",
+        browseMode === "pages"
+          ? "h-[100dvh] overflow-hidden bg-[#EDE8DF] dark:bg-[#111010] pb-[calc(0.375rem+env(safe-area-inset-bottom))]"
+          : "min-h-[100dvh] pb-10",
         nightMode && "dark"
       )}
       onTouchStart={handleTouchStart}
@@ -654,7 +678,9 @@ export default function QuranReaderPage() {
       <div
         className={cn(
           "w-full max-w-4xl mx-auto flex-1 flex flex-col min-w-0",
-          browseMode === "pages" ? "px-0 sm:px-4 pt-[max(0.375rem,env(safe-area-inset-top))] sm:pt-4" : "px-3 sm:px-4 pt-4"
+          browseMode === "pages"
+            ? "min-h-0 overflow-hidden px-0 sm:px-4 pt-[max(0.25rem,env(safe-area-inset-top))] sm:pt-3"
+            : "px-3 sm:px-4 pt-4"
         )}
       >
         {/* ── Top header ── */}
@@ -809,19 +835,27 @@ export default function QuranReaderPage() {
             PAGES MODE — Main Madinah Mushaf reading experience
         ═══════════════════════════════════════════════════════════ */}
         {browseMode === "pages" && (() => {
+          const headerFontPx = Math.max(14, Math.round(fontSizePx * 0.92));
+          const bismillahFontPx = Math.max(13, Math.round(fontSizePx * 0.9));
           const renderMushafGroups = (groups: typeof surahGroups) => (
-            <div className="space-y-5">
+            <div className="space-y-2 sm:space-y-3">
               {groups.map((group) => (
                 <div key={`${group.surahId}-${group.verses[0]?.ayah}`}>
                   {group.verses[0]?.ayah === 1 && (
-                    <div className="mb-5 text-center" dir="rtl">
-                      <div className="mushaf-surah-header mx-auto my-3 py-2.5 px-6 rounded-xl flex items-center justify-center">
-                        <p className="font-quran text-xl sm:text-2xl font-bold leading-none">
+                    <div className="mb-1.5 sm:mb-2.5 text-center" dir="rtl">
+                      <div className="mushaf-surah-header mx-auto my-1 sm:my-2 py-1 sm:py-2 px-4 sm:px-6 rounded-xl flex items-center justify-center">
+                        <p
+                          className="font-quran font-bold leading-none"
+                          style={{ fontSize: `${headerFontPx}px` }}
+                        >
                           {formatSurahCartoucheName(group.surahName)}
                         </p>
                       </div>
                       {group.surahId !== 1 && group.surahId !== 9 && (
-                        <p className="mushaf-bismillah font-quran text-[clamp(1.4rem,5.5vw,1.85rem)] mt-5 mb-3 leading-loose">
+                        <p
+                          className="mushaf-bismillah font-quran mt-1 sm:mt-2 mb-1 sm:mb-1.5 leading-normal"
+                          style={{ fontSize: `${bismillahFontPx}px` }}
+                        >
                           بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ
                         </p>
                       )}
@@ -829,10 +863,11 @@ export default function QuranReaderPage() {
                   )}
 
                   <div
-                    className={cn(
-                      "text-justify quran-text-shaping quran-page-text",
-                      FONT_SIZES[fontSize],
-                    )}
+                    className="text-justify quran-text-shaping quran-page-text font-quran"
+                    style={{
+                      fontSize: `var(--mushaf-font-size, ${fontSizePx}px)`,
+                      lineHeight: `var(--mushaf-line-height, ${lineHeight})`,
+                    }}
                     dir="rtl"
                   >
                     {group.verses.map((v) => {
@@ -981,10 +1016,10 @@ export default function QuranReaderPage() {
           );
 
           return (
-            <div className="flex-1 flex flex-col min-w-0">
+            <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
               {/* Selected Ayah quick action bar (above Mushaf so Play, Bookmark, Note are immediately visible on mobile) */}
               {selectedAyah && (
-                <div className="max-w-2xl w-[calc(100%-1rem)] sm:w-full mx-auto mb-2 px-3 sm:px-4 py-2 rounded-2xl bg-card border border-border shadow-sm flex flex-wrap items-center justify-between gap-2">
+                <div className="max-w-2xl w-[calc(100%-1rem)] sm:w-full mx-auto mb-1.5 px-2.5 sm:px-4 py-1.5 rounded-2xl bg-card border border-border shadow-sm shrink-0 flex flex-wrap items-center justify-between gap-1.5">
                   <span className="text-xs font-semibold text-foreground">
                     {selectedAyah.surahName} · {t.ayah || "Ayah"} {selectedAyah.ayah}
                   </span>
@@ -1052,30 +1087,31 @@ export default function QuranReaderPage() {
                 </div>
               )}
 
-              {/* Single-page Madinah Mushaf (stretches to fill mobile viewport above audio bar) */}
-              <div className="max-w-3xl w-full mx-auto mt-3 mb-3 sm:my-4 flex-1 flex flex-col min-w-0">
+              {/* Single-page Madinah Mushaf (fits 100% inside reading viewport without vertical scroll) */}
+              <div className="max-w-3xl w-full mx-auto my-1 sm:my-2 flex-1 min-h-0 flex flex-col min-w-0">
                 <MushafFrame
                   pageNumber={currentPage}
                   juzNumber={currentJuz}
                   surahName={currentSurahName}
-                  className={cn("flex-1", nightMode && "night-mode")}
+                  viewportRef={mushafViewportRef}
+                  allowFallbackScroll={needsFallbackScroll}
+                  className={cn("flex-1 min-h-0", nightMode && "night-mode")}
                 >
-                  <AnimatePresence mode="wait">
+                  <div ref={mushafContentRef} className="my-auto w-full">
                     <motion.div
                       key={currentPage}
-                      initial={{ opacity: 0, x: lang === "ar" ? -15 : 15 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: lang === "ar" ? 15 : -15 }}
-                      transition={{ duration: 0.25 }}
+                      initial={{ opacity: 0.4 }}
+                      animate={{ opacity: 1 }}
+                      transition={{ duration: 0.18 }}
                     >
                       {renderMushafGroups(surahGroups)}
                     </motion.div>
-                  </AnimatePresence>
+                  </div>
                 </MushafFrame>
               </div>
 
               {/* Page navigation bar below mushaf */}
-              <div className="flex items-center justify-between gap-2 mt-3 mb-1 px-2.5 sm:px-0 min-w-0">
+              <div className="flex items-center justify-between gap-2 mt-1.5 mb-0.5 px-2.5 sm:px-0 min-w-0 shrink-0">
                 <button
                   type="button"
                   onClick={() => goToPage(currentPage - 1)}
@@ -1119,9 +1155,14 @@ export default function QuranReaderPage() {
                 </button>
               </div>
 
-              {/* Offline / download audio & sync status strip */}
+              {/* Offline / download audio & sync status strip (compact; hidden on mobile when idle so Mushaf fills screen) */}
               {currentAudioScope && (
-                <div className="flex flex-wrap items-center justify-between gap-2 mt-1.5 px-2.5 sm:px-1">
+                <div
+                  className={cn(
+                    "flex-wrap items-center justify-between gap-2 mt-1 px-2.5 sm:px-1 shrink-0",
+                    (!isOnline || audioDownloading || pendingSyncCount > 0) ? "flex" : "hidden sm:flex",
+                  )}
+                >
                   <div className="flex flex-wrap items-center gap-2">
                     {isOnline ? <Wifi size={14} className="text-emerald-500" /> : <WifiOff size={14} className="text-amber-500" />}
                     <span className="text-[10px] text-muted-foreground">

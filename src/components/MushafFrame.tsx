@@ -7,6 +7,8 @@ interface MushafFrameProps {
   juzNumber?: number;
   surahName?: string;
   className?: string;
+  viewportRef?: React.RefObject<HTMLDivElement | null>;
+  allowFallbackScroll?: boolean;
 }
 
 const ARABIC_DIGITS = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"];
@@ -81,6 +83,8 @@ export default function MushafFrame({
   juzNumber,
   surahName,
   className,
+  viewportRef,
+  allowFallbackScroll = false,
 }: MushafFrameProps) {
   const juzLabel = getArabicJuzName(juzNumber);
   const surahLabel = formatSurahCartoucheName(surahName);
@@ -111,18 +115,18 @@ export default function MushafFrame({
       */}
 
       {/* Outer crimson band */}
-      <div className="absolute inset-0 rounded-xl sm:rounded-2xl border-[8px] sm:border-[10px] border-[#8B1E24] dark:border-[#5A1218] pointer-events-none z-10" />
+      <div className="absolute inset-0 rounded-xl sm:rounded-2xl border-[5px] sm:border-[8px] border-[#8B1E24] dark:border-[#5A1218] pointer-events-none z-10" />
 
       {/* Gold separator (outer) */}
-      <div className="absolute inset-[8px] sm:inset-[10px] rounded-lg border-[2.5px] sm:border-[3px] border-[#C8973A] dark:border-[#A87830] pointer-events-none z-10" />
+      <div className="absolute inset-[5px] sm:inset-[8px] rounded-lg border-[2px] sm:border-[2.5px] border-[#C8973A] dark:border-[#A87830] pointer-events-none z-10" />
 
       {/* Geometric lattice band */}
       <div
-        className="absolute inset-[11px] sm:inset-[13px] rounded-md pointer-events-none z-10"
+        className="absolute inset-[7px] sm:inset-[10.5px] rounded-md pointer-events-none z-10"
         style={{
           backgroundImage: LATTICE_DATA_URI,
           backgroundSize: "12px 12px",
-          border: "18px solid transparent",
+          border: "10px solid transparent",
           backgroundClip: "padding-box",
         }}
       >
@@ -130,17 +134,17 @@ export default function MushafFrame({
         <div
           className="absolute inset-0 rounded-sm pointer-events-none"
           style={{
-            boxShadow: "inset 0 0 0 18px transparent",
+            boxShadow: "inset 0 0 0 10px transparent",
           }}
         />
       </div>
 
       {/* Gold separator (inner) */}
-      <div className="absolute inset-[29px] sm:inset-[33px] rounded-sm border-[2.5px] sm:border-[3px] border-[#C8973A] dark:border-[#A87830] pointer-events-none z-10" />
+      <div className="absolute inset-[17px] sm:inset-[26px] rounded-sm border-[2px] sm:border-[2.5px] border-[#C8973A] dark:border-[#A87830] pointer-events-none z-10" />
 
       {/* Inner parchment page — all actual content lives here */}
       <div
-        className="relative z-20 m-[32px] sm:m-[37px] rounded-sm flex flex-col"
+        className="relative z-20 m-[19px] sm:m-[28.5px] flex-1 min-h-0 rounded-sm flex flex-col"
         style={{
           backgroundColor: "#FAF3E0",
           // Subtle vertical gradient for parchment depth
@@ -164,7 +168,7 @@ export default function MushafFrame({
         {/* ── Top cartouche row ── */}
         <div
           dir="rtl"
-          className="relative z-30 flex items-stretch justify-between gap-2 sm:gap-3 px-2 sm:px-3 pt-2.5 sm:pt-3 pb-2 sm:pb-2.5"
+          className="relative z-30 shrink-0 flex items-stretch justify-between gap-2 sm:gap-3 px-2 sm:px-3 pt-1.5 sm:pt-2.5 pb-1.5 sm:pb-2"
         >
           {/* Juz cartouche */}
           <div className="mushaf-cartouche flex-1 min-w-0 flex items-center justify-center px-2 py-1.5 sm:py-2 rounded-sm">
@@ -194,15 +198,22 @@ export default function MushafFrame({
         <div className="mx-3 sm:mx-4 h-px bg-gradient-to-r from-transparent via-[#C8973A]/50 to-transparent" />
 
         {/* ── Main Quran text area ── */}
-        <div className="relative z-20 flex-1 px-3 sm:px-6 md:px-8 pt-3 sm:pt-5 pb-3 sm:pb-5 min-h-0">
+        <div
+          ref={viewportRef}
+          data-testid="mushaf-page-viewport"
+          className={cn(
+            "relative z-20 flex-1 min-h-0 px-2.5 sm:px-5 md:px-7 pt-1.5 sm:pt-3 pb-1.5 sm:pb-3 flex flex-col",
+            allowFallbackScroll ? "overflow-y-auto" : "overflow-hidden",
+          )}
+        >
           {children}
         </div>
 
         {/* Thin decorative rule above footer */}
-        <div className="mx-3 sm:mx-4 h-px bg-gradient-to-r from-transparent via-[#C8973A]/50 to-transparent" />
+        <div className="mx-3 sm:mx-4 h-px shrink-0 bg-gradient-to-r from-transparent via-[#C8973A]/50 to-transparent" />
 
         {/* ── Bottom page number ── */}
-        <div className="relative z-30 flex items-center justify-center py-2 sm:py-3">
+        <div className="relative z-30 shrink-0 flex items-center justify-center py-1.5 sm:py-2">
           <div className="mushaf-page-number flex items-center justify-center min-w-[2.4rem] sm:min-w-[2.8rem] h-7 sm:h-8 px-3 rounded-sm">
             <span className="font-quran text-sm sm:text-base font-bold text-[#C8973A] dark:text-[#D4A843] leading-none">
               {pageLabel}

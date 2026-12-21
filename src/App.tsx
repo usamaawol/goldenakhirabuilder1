@@ -114,7 +114,7 @@ function AppRoutes() {
   }, [search]);
 
   return (
-    <div className="flex min-h-screen bg-background">
+    <div className="flex min-h-[100dvh] bg-background">
       {!isAdminRoute && <DesktopSidebar />}
       <main className="flex-1 min-w-0 w-full relative">
         <RouteAnalyticsTracker />

@@ -19,6 +19,17 @@ const mockQuranData = [
       { id: 2, text: "الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ" },
     ],
   },
+  {
+    id: 2,
+    name: "البقرة",
+    transliteration: "Al-Baqarah",
+    type: "medinan",
+    total_verses: 286,
+    verses: [
+      { id: 1, text: "الم" },
+      { id: 2, text: "ذَٰلِكَ الْكِتَابُ لَا رَيْبَ فِيهِ هُدًى لِّلْمُتَّقِينَ" },
+    ],
+  },
 ];
 
 vi.mock("@/contexts/authContext", () => ({
@@ -194,5 +205,33 @@ describe("QuranReaderPage & Golden Ahkira branding", () => {
     expect(parsed[0].target.namespace).toBe("android_app");
     expect(parsed[0].target.package_name).toBe("io.github.usamaawol.goldenakhira");
     expect(parsed[0].target.sha256_cert_fingerprints[0]).toMatch(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+  });
+
+  it("locks pages mode to 100dvh viewport and navigates between Mushaf pages", async () => {
+    const { container } = render(
+      <MemoryRouter initialEntries={["/quran"]}>
+        <LanguageProvider>
+          <QuranReaderPage />
+        </LanguageProvider>
+      </MemoryRouter>,
+    );
+
+    const viewport = await screen.findByTestId("mushaf-page-viewport");
+    expect(viewport).toBeInTheDocument();
+    const lockedRoot = viewport.closest('[class*="h-[100dvh]"]');
+    expect(lockedRoot).not.toBeNull();
+    expect(lockedRoot?.className).toContain("overflow-hidden");
+    expect(screen.getByText(/PAGE 1\/604/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Next/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/PAGE 2\/604/i)).toBeInTheDocument();
+    });
+    expect(await screen.findByTestId("ayah-2-1")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Prev/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/PAGE 1\/604/i)).toBeInTheDocument();
+    });
   });
 });
