@@ -144,19 +144,15 @@ export function useMushafPageFit(
     const timerId = window.setTimeout(() => measureAndFit(), 120);
     const lateTimerId = window.setTimeout(() => measureAndFit(), 500);
     let cancelled = false;
-    const handleFontsDone = () => {
-      if (!cancelled) measureAndFit();
-    };
-    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
-    if (fonts?.ready) {
-      void fonts.ready.then(handleFontsDone);
+    if (typeof document !== "undefined" && document.fonts?.ready) {
+      void document.fonts.ready.then(() => {
+        if (!cancelled) measureAndFit();
+      });
     }
-    fonts?.addEventListener?.("loadingdone", handleFontsDone);
     return () => {
       cancelled = true;
       window.clearTimeout(timerId);
       window.clearTimeout(lateTimerId);
-      fonts?.removeEventListener?.("loadingdone", handleFontsDone);
       if (rafId && typeof cancelAnimationFrame === "function") {
         cancelAnimationFrame(rafId);
       }
