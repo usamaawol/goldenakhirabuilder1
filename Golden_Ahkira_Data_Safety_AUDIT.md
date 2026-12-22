@@ -30,8 +30,8 @@
 |---|---|---|
 | `PSL_DATA_COLLECTION_COLLECTS_PERSONAL_DATA` | `true` | Optional Firebase Auth, Firestore user data, and Analytics (`src/lib/firebase.ts:38-58`). |
 | `PSL_DATA_COLLECTION_ENCRYPTED_IN_TRANSIT` | `true` | All network calls use HTTPS/TLS (`https://goldenakhirabuilder1.vercel.app`, Firebase SDK, `https://cdn.islamic.network` in `src/hooks/useQuranAudio.ts:28-58`). |
-| `PSL_ACM_USER_ID_PASSWORD` | `true` | `createUserWithEmailAndPassword` (`src/contexts/AuthContext.tsx:314`). |
-| `PSL_ACM_OAUTH` | `true` | Google Sign-In via `signInWithRedirect` / `signInWithPopup` (`src/contexts/AuthContext.tsx:268,274,286`). |
+| `PSL_ACM_USER_ID_PASSWORD` | `true` | User-facing Email/Password sign-up and sign-in form in `src/pages/AuthPage.tsx:112-177` calling `createUserWithEmailAndPassword` / `signInWithEmailAndPassword` (`src/contexts/AuthContext.tsx:309-318`). |
+| `PSL_ACM_OAUTH` | `true` | User-facing `Sign in with Google` button in `src/pages/AuthPage.tsx:189-206` calling `signInWithRedirect` / `signInWithPopup` (`src/contexts/AuthContext.tsx:268,274,286`). Note: `AuthPage.tsx:214-225` also provides `Continue without signing in`. |
 | `PSL_SUPPORT_DATA_DELETION_BY_USER` | `DATA_DELETION_YES` | In-app account deletion route `/delete-account` (`src/App.tsx:147`, `public/privacy-policy.html:196`). |
 | `PSL_ACCOUNT_DELETION_URL` / `PSL_DATA_DELETION_URL` | `https://goldenakhirabuilder1.vercel.app/delete-account` | Dedicated account & data deletion page (`src/App.tsx:147`). |
 
@@ -94,5 +94,5 @@
 - **Location (`PSL_APPROX_LOCATION`, `PSL_PRECISE_LOCATION`):** On-device only. `src/hooks/usePrayerTimes.ts:11,116,206` and `src/hooks/useQibla.ts:66,242,269` store coordinates solely in `localStorage` (`last-location`) and compute prayer times / Qibla locally. Never sent off-device.
 - **Audio files (`PSL_AUDIO`):** Quran recitation (`src/hooks/useQuranAudio.ts:28-58`) and Azan (`src/lib/azanService.ts:136`) are outbound audio playback/caching, not microphone/voice recording.
 - **Photos (`PSL_PHOTOS`):** `photoURL` in `src/contexts/AuthContext.tsx:204` is an OAuth profile avatar URL from Google Sign-In, not user photo uploads.
-- **Local Azan & TWA Bridge:** `AndroidManifest.xml:25-33` permissions (`POST_NOTIFICATIONS`, `SCHEDULE_EXACT_ALARM`, `ACCESS_*_LOCATION`, `FOREGROUND_SERVICE`) and TWA bridge messages are local device operations and do not transmit user data off-device.
-- **Advertising:** Zero ad SDKs in `package.json` or `android/app/build.gradle`.
+- **Local Azan & TWA Bridge:** Merged release `AndroidManifest.xml` (`android/app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml:34-39`) declares `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`, `FOREGROUND_SERVICE`, and `FOREGROUND_SERVICE_MEDIA_PLAYBACK` (for `AzanPlaybackService`), with **no** `ACCESS_BACKGROUND_LOCATION` and **no** `AD_ID` permission. TWA bridge messages are local device operations and do not transmit user data off-device.
+- **Advertising:** Zero ad SDKs in `package.json` or `android/app/build.gradle`, and no `AD_ID` permission in the merged release manifest.
