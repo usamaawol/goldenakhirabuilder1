@@ -12,7 +12,7 @@ import { db } from "./firebase";
 
 export const PENDING_REF_KEY = "golden-akhira-pending-ref";
 export const REFERRAL_REWARD_SAS = 100;
-export const CANONICAL_APP_URL = "https://goldenakhirabuilder1.vercel.app";
+export const CANONICAL_APP_URL = "https://goldenahkira.vercel.app";
 export const PLAY_STORE_LISTING_URL =
   "https://play.google.com/store/apps/details?id=io.github.usamaawol.goldenakhira";
 const SEEN_REFERRALS_PREFIX = "golden-akhira-seen-referrals:";
@@ -20,7 +20,7 @@ const SEEN_REFERRALS_PREFIX = "golden-akhira-seen-referrals:";
 export function buildReferralInviteUrl(referralCode: string): string {
   const normalized = normalizeReferralCode(referralCode);
   if (!normalized) return CANONICAL_APP_URL;
-  return `${CANONICAL_APP_URL}/?ref=${encodeURIComponent(normalized)}`;
+  return `${CANONICAL_APP_URL}/invite/${encodeURIComponent(normalized)}`;
 }
 
 export function buildPlayStoreReferralUrl(referralCode: string): string {

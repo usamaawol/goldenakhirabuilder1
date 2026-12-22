@@ -2,13 +2,15 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Outlet, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Outlet, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { useAuth } from "@/contexts/authContext";
 import { syncPendingSasActivities } from "@/lib/sasService";
 import { initializeAndroidSyncBridge } from "@/lib/androidBridge";
 import {
+  buildPlayStoreReferralUrl,
   consumeReferralRewardDelta,
+  normalizeReferralCode,
   REFERRAL_REWARD_SAS,
   savePendingReferralCode,
 } from "@/lib/referralService";
@@ -102,6 +104,27 @@ function OfflineSasSyncRunner() {
   return null;
 }
 
+function InviteRedirectRoute() {
+  const { code } = useParams<{ code: string }>();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const normalized = normalizeReferralCode(code);
+    if (normalized) {
+      savePendingReferralCode(normalized);
+      if (typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent)) {
+        window.location.replace(buildPlayStoreReferralUrl(normalized));
+        return;
+      }
+      navigate(`/?ref=${encodeURIComponent(normalized)}`, { replace: true });
+      return;
+    }
+    navigate("/", { replace: true });
+  }, [code, navigate]);
+
+  return <PageLoader />;
+}
+
 function AppRoutes() {
   const { pathname, search } = useLocation();
   const isAdminRoute = pathname.toLowerCase() === "/admin" || pathname.toLowerCase().startsWith("/admin/");
@@ -125,6 +148,7 @@ function AppRoutes() {
         <Suspense fallback={<PageLoader />}>
           <Routes>
             <Route path="/" element={<Index />} />
+            <Route path="/invite/:code" element={<InviteRedirectRoute />} />
             <Route path="/auth" element={<AuthPage />} />
             <Route path="/prayer-times" element={<PrayerTimesPage />} />
             <Route path="/hijri-calendar" element={<HijriCalendarPage />} />
