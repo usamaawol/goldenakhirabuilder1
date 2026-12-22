@@ -19,6 +19,8 @@ import { db } from "@/lib/firebase";
 import { isAdminUserData } from "@/lib/adminAuthorization";
 import { toast } from "sonner";
 
+const INVITE_UI_ENABLED = false;
+
 export default function ProfilePage() {
   const { user, userData, loginWithGoogle, logout, loading } = useAuth();
   const { t, lang, setLang } = useLang();
@@ -173,6 +175,7 @@ export default function ProfilePage() {
             </div>
           </div>
 
+          {INVITE_UI_ENABLED && (
           <div className="card-elevated text-left">
             <div className="flex justify-center mb-3">
               <div className="w-12 h-12 rounded-xl gold-gradient-bg flex items-center justify-center">
@@ -189,6 +192,7 @@ export default function ProfilePage() {
               {t.shareInviteLink}
             </button>
           </div>
+          )}
 
           <div className="pt-2">
             <a
@@ -282,7 +286,8 @@ export default function ProfilePage() {
           />
         </div>
 
-        {/* Invite Card */}
+        {/* Invite Card (temporarily hidden until a custom domain is configured) */}
+        {INVITE_UI_ENABLED && (
         <div className="card-elevated mb-4">
           <div className="flex justify-center mb-3">
             <div className="w-14 h-14 rounded-xl gold-gradient-bg flex items-center justify-center">
@@ -363,6 +368,7 @@ export default function ProfilePage() {
             </button>
           </div>
         </div>
+        )}
 
         {/* Settings */}
         <div className="card-elevated mb-4 space-y-0 divide-y divide-border">
