@@ -80,6 +80,8 @@ public class LauncherActivity
             AzanConfigStore.setOnboardingCompleted(this, true);
         }
         scheduleStoredAlarms();
+        InstallReferrerHelper.fetchIfNeeded(this, code ->
+                ((Application) getApplication()).getTwaAzanBridge().sendInstallReferrer(code));
 
         if (savedInstanceState == null) {
             if (!AzanConfigStore.isOnboardingCompleted(this)) {
@@ -117,6 +119,8 @@ public class LauncherActivity
             finishIfReady();
         }
         scheduleStoredAlarms();
+        InstallReferrerHelper.fetchIfNeeded(this, code ->
+                ((Application) getApplication()).getTwaAzanBridge().sendInstallReferrer(code));
     }
 
     @Override
@@ -401,6 +405,8 @@ public class LauncherActivity
 
     @Override
     protected Uri getLaunchingUrl() {
-        return super.getLaunchingUrl();
+        Uri baseUrl = super.getLaunchingUrl();
+        String savedRef = InstallReferrerHelper.getSavedReferralCode(this);
+        return InstallReferrerHelper.appendReferralParam(baseUrl, savedRef);
     }
 }

@@ -1,4 +1,5 @@
 import { DEFAULT_AZAN_SETTINGS, AZAN_SETTINGS_STORAGE_KEY } from '@/lib/azanTypes';
+import { savePendingReferralCode } from '@/lib/referralService';
 import {
   DEFAULT_REMINDER_SETTINGS,
   type PrayerId,
@@ -9,6 +10,7 @@ const PRAYER_IDS: PrayerId[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 const TRUSTED_WEB_ORIGIN = 'https://goldenakhirabuilder1.vercel.app';
 const NATIVE_SYNC_REQUEST = 'golden-akhira-azan-sync-v1';
 const NATIVE_BROWSER_HANDOFF_REQUEST = 'golden-akhira-twa-bridge-v2';
+const NATIVE_INSTALL_REFERRER_PREFIX = 'golden-akhira-install-referrer-v1:';
 const NATIVE_MESSAGE_TYPE = 'golden-akhira/azan-settings';
 const PRIVACY_POLICY_URL = `${TRUSTED_WEB_ORIGIN}/privacy-policypolicy`;
 const NATIVE_OPEN_PRIVACY_POLICY_MESSAGE = JSON.stringify({
@@ -251,6 +253,17 @@ function sendMessage(message: string): boolean {
 }
 
 function handleNativeMessage(event: MessageEvent): void {
+  if (
+    window.location.origin === TRUSTED_WEB_ORIGIN &&
+    event.origin === TRUSTED_WEB_ORIGIN &&
+    typeof event.data === 'string' &&
+    event.data.startsWith(NATIVE_INSTALL_REFERRER_PREFIX)
+  ) {
+    const code = event.data.slice(NATIVE_INSTALL_REFERRER_PREFIX.length);
+    savePendingReferralCode(code);
+    return;
+  }
+
   const isInvalidMessage =
     window.location.origin !== TRUSTED_WEB_ORIGIN ||
     event.origin !== TRUSTED_WEB_ORIGIN ||

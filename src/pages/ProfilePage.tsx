@@ -5,6 +5,10 @@ import {
 } from "lucide-react";
 import { triggerAppTour } from "@/lib/onboarding";
 import { openPrivacyPolicyOutsideApp } from "@/lib/androidBridge";
+import {
+  buildPlayStoreReferralUrl,
+  buildReferralInviteUrl,
+} from "@/lib/referralService";
 import { useAuth } from "@/contexts/authContext";
 import { useLang } from "@/contexts/langContext";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -41,7 +45,7 @@ export default function ProfilePage() {
       }));
       return;
     }
-    const link = `${window.location.origin}?ref=${userData.referralCode}`;
+    const link = buildPlayStoreReferralUrl(userData.referralCode);
     navigator.clipboard?.writeText(link);
     setCopied(true);
     toast.success(tr(lang, {
@@ -77,11 +81,13 @@ export default function ProfilePage() {
       if (!user) void loginWithGoogle();
       return;
     }
+    const inviteLink = buildReferralInviteUrl(userData.referralCode);
+    const playStoreLink = buildPlayStoreReferralUrl(userData.referralCode);
     if (navigator.share) {
       navigator.share({
         title: "Golden Ahkira",
-        text: t.sasForFriend,
-        url: `${window.location.origin}?ref=${userData.referralCode}`,
+        text: `${t.sasForFriend}\n\nInstall on Google Play: ${playStoreLink}\nWeb link (code ${userData.referralCode}): ${inviteLink}`,
+        url: playStoreLink,
       }).catch(() => {});
     } else {
       handleCopyReferral();
@@ -295,7 +301,7 @@ export default function ProfilePage() {
             <div className="border-t border-border/60 pt-2">
               <p className="text-[10px] text-muted-foreground mb-1">{t.yourInviteLink}</p>
               <p className="text-xs text-foreground font-mono break-all" data-testid="user-referral-link">
-                {window.location.origin}?ref={userData?.referralCode || "------"}
+                {userData?.referralCode ? buildPlayStoreReferralUrl(userData.referralCode) : `${buildPlayStoreReferralUrl("")}&referrer=ref%3D------`}
               </p>
             </div>
             <div className="border-t border-border/60 pt-2 flex items-center justify-between text-xs">

@@ -76,6 +76,38 @@ export function mapGoogleAuthError(error: unknown): { message: string; cancelled
   return { message: "Google sign-in failed. Please try again.", cancelled: false };
 }
 
+export function mapEmailAuthError(error: unknown): string {
+  const code =
+    typeof error === "object" && error !== null && "code" in error
+      ? String((error as { code?: unknown }).code)
+      : "";
+  if (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found") {
+    return "Invalid email or password. Please check your details and try again.";
+  }
+  if (code === "auth/email-already-in-use") {
+    return "An account with this email already exists. Try signing in instead.";
+  }
+  if (code === "auth/weak-password") {
+    return "Password must be at least 6 characters long.";
+  }
+  if (code === "auth/invalid-email") {
+    return "Please enter a valid email address.";
+  }
+  if (code === "auth/too-many-requests") {
+    return "Too many attempts. Please wait a moment and try again.";
+  }
+  if (code === "auth/operation-not-allowed") {
+    return "Email/password sign-in is not enabled yet. Please use Sign in with Google.";
+  }
+  if (code === "auth/network-request-failed") {
+    return "Network error during sign-in. Please check your connection and try again.";
+  }
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+  return "Authentication failed. Please try again.";
+}
+
 const USER_CACHE_PREFIX = "golden-akhira-user:";
 
 function readCachedUser(uid: string): UserData | null {
@@ -110,6 +142,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
   const googleSignInInFlightRef = useRef(false);
   const syncedProfileUidRef = useRef<string | null>(null);
+  const pendingEmailNameRef = useRef<string | null>(null);
 
   const clearAuthError = useCallback(() => setAuthError(null), []);
 
@@ -193,7 +226,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             }
 
             const newUser: UserData = {
-              name: firebaseUser.displayName || "User",
+              name: firebaseUser.displayName || pendingEmailNameRef.current || "User",
               email: firebaseUser.email || "",
               streak: 0,
               totalPoints: 0,
@@ -307,13 +340,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signInWithEmail = async (email: string, pass: string) => {
-    await signInWithEmailAndPassword(auth, email, pass);
+    setAuthError(null);
+    await signInWithEmailAndPassword(auth, email.trim(), pass);
   };
 
   const signUpWithEmail = async (email: string, pass: string, name: string) => {
-    const res = await createUserWithEmailAndPassword(auth, email, pass);
-    if (res.user) {
-      await updateProfile(res.user, { displayName: name });
+    setAuthError(null);
+    const trimmedName = name.trim();
+    pendingEmailNameRef.current = trimmedName || null;
+    try {
+      const res = await createUserWithEmailAndPassword(auth, email.trim(), pass);
+      if (res.user && trimmedName) {
+        await updateProfile(res.user, { displayName: trimmedName });
+        await setDoc(doc(db, "users", res.user.uid), { name: trimmedName }, { merge: true }).catch(() => {});
+        setUserData((prev) => (prev ? { ...prev, name: trimmedName } : prev));
+      }
+    } finally {
+      pendingEmailNameRef.current = null;
     }
   };
 

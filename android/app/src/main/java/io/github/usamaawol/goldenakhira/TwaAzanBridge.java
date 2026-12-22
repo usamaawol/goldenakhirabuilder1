@@ -34,6 +34,7 @@ final class TwaAzanBridge {
     private boolean relationshipValidated;
     private boolean navigationFinished;
     private boolean channelRequested;
+    private String pendingReferralCode;
 
     TwaAzanBridge(Context context) {
         appContext = context.getApplicationContext();
@@ -160,6 +161,9 @@ final class TwaAzanBridge {
             if (result != CustomTabsService.RESULT_SUCCESS) {
                 Log.e(TAG, "Unable to request settings over the TWA message channel: " + result);
             }
+            if (pendingReferralCode != null && session != null) {
+                session.postMessage("golden-akhira-install-referrer-v1:" + pendingReferralCode, null);
+            }
         }
 
         @Override
@@ -169,6 +173,14 @@ final class TwaAzanBridge {
             AzanSyncMessageHandler.handle(appContext, message);
         }
     };
+
+    void sendInstallReferrer(String referralCode) {
+        if (referralCode == null || referralCode.isEmpty()) return;
+        pendingReferralCode = referralCode;
+        if (session != null && relationshipValidated && navigationFinished) {
+            session.postMessage("golden-akhira-install-referrer-v1:" + referralCode, null);
+        }
+    }
 
     private void requestMessageChannelIfReady() {
         if (!relationshipValidated || !navigationFinished || channelRequested || session == null) {

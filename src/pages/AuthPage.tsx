@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { useAuth } from "@/contexts/authContext";
+import { mapEmailAuthError } from "@/contexts/AuthContext";
 import { useLang } from "@/contexts/langContext";
 import { tr } from "@/lib/i18n";
 import { Input } from "@/components/ui/input";
@@ -56,18 +57,34 @@ export default function AuthPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading || googleAuthLoading) return;
+    clearAuthError?.();
+    const trimmedEmail = email.trim();
+    const trimmedName = name.trim();
+    if (!trimmedEmail || !trimmedEmail.includes("@")) {
+      toast.error(tr(lang, { en: "Please enter a valid email address", ar: "يرجى إدخال بريد إلكتروني صحيح", om: "Maaloo imeelii sirrii galchaa", am: "እባክዎ ትክክለኛ ኢሜይል ያስገቡ" }));
+      return;
+    }
+    if (!isLogin && !trimmedName) {
+      toast.error(tr(lang, { en: "Please enter your full name", ar: "يرجى إدخال اسمك الكامل", om: "Maaloo maqaa guutuu keessan galchaa", am: "እባክዎ ሙሉ ስምዎን ያስገቡ" }));
+      return;
+    }
+    if (password.length < 6) {
+      toast.error(tr(lang, { en: "Password must be at least 6 characters", ar: "يجب أن تكون كلمة المرور 6 أحرف على الأقل", om: "Jecha icciitii yoo xiqqaate qubee 6 ta'uu qaba", am: "የይለፍ ቃል ቢያንስ 6 ቁምፊዎች መሆን አለበት" }));
+      return;
+    }
     setLoading(true);
     try {
       if (isLogin) {
-        await signInWithEmail(email, password);
+        await signInWithEmail(trimmedEmail, password);
         toast.success(tr(lang, { en: "Welcome back!", ar: "مرحباً بعودتك!", om: "Baga nagaan deebitan!", am: "እንኳን ደህና ተመለሱ!" }));
       } else {
-        await signUpWithEmail(email, password, name);
+        await signUpWithEmail(trimmedEmail, password, trimmedName);
         toast.success(tr(lang, { en: "Account created successfully!", ar: "تم إنشاء الحساب بنجاح!", om: "Herregni milkaa'inaan banameera!", am: "መለያው በተሳካ ሁኔታ ተፈጥሯል!" }));
       }
       navigate("/");
     } catch (error: unknown) {
-      toast.error(error instanceof Error ? error.message : tr(lang, { en: "Authentication failed", ar: "فشل تسجيل الدخول", om: "Seenuun hin milkoofne", am: "መግባት አልተሳካም" }));
+      toast.error(mapEmailAuthError(error));
     } finally {
       setLoading(false);
     }
